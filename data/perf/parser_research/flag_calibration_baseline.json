@@ -1,0 +1,292 @@
+{
+  "note": "baseline; development-informed fixtures",
+  "structural_candidates_default": false,
+  "modes": {
+    "shipped_default": {
+      "structural_candidates": false,
+      "fixtures": {
+        "prago": {
+          "signals": {
+            "has_morph_alternatives": {
+              "n": 2712,
+              "n_flagged": 444,
+              "n_errors": 814,
+              "flag_rate": 0.16371681415929204,
+              "precision": 0.3761261261261261,
+              "recall": 0.20515970515970516,
+              "base_error_rate": 0.3001474926253687
+            },
+            "has_open_sense": {
+              "n": 2712,
+              "n_flagged": 840,
+              "n_errors": 814,
+              "flag_rate": 0.30973451327433627,
+              "precision": 0.37023809523809526,
+              "recall": 0.3820638820638821,
+              "base_error_rate": 0.3001474926253687
+            },
+            "has_attachment_options": {
+              "n": 2712,
+              "n_flagged": 58,
+              "n_errors": 814,
+              "flag_rate": 0.021386430678466076,
+              "precision": 0.5517241379310345,
+              "recall": 0.03931203931203931,
+              "base_error_rate": 0.3001474926253687
+            },
+            "analysis_not_success": {
+              "n": 2712,
+              "n_flagged": 3,
+              "n_errors": 814,
+              "flag_rate": 0.0011061946902654867,
+              "precision": 1.0,
+              "recall": 0.0036855036855036856,
+              "base_error_rate": 0.3001474926253687
+            }
+          },
+          "risk_coverage_n_attachment_options": [
+            {
+              "retain": 1.0,
+              "n_kept": 2712,
+              "las": 0.6998525073746312
+            },
+            {
+              "retain": 0.9,
+              "n_kept": 2441,
+              "las": 0.7099549365014338
+            },
+            {
+              "retain": 0.8,
+              "n_kept": 2170,
+              "las": 0.7225806451612903
+            },
+            {
+              "retain": 0.7,
+              "n_kept": 1898,
+              "las": 0.7423603793466808
+            },
+            {
+              "retain": 0.5,
+              "n_kept": 1356,
+              "las": 0.7654867256637168
+            }
+          ],
+          "las": 0.6998525073746312,
+          "n_tokens": 2712
+        },
+        "cairo": {
+          "signals": {
+            "has_morph_alternatives": {
+              "n": 149,
+              "n_flagged": 14,
+              "n_errors": 27,
+              "flag_rate": 0.09395973154362416,
+              "precision": 0.2857142857142857,
+              "recall": 0.14814814814814814,
+              "base_error_rate": 0.18120805369127516
+            },
+            "has_open_sense": {
+              "n": 149,
+              "n_flagged": 40,
+              "n_errors": 27,
+              "flag_rate": 0.2684563758389262,
+              "precision": 0.15,
+              "recall": 0.2222222222222222,
+              "base_error_rate": 0.18120805369127516
+            },
+            "has_attachment_options": {
+              "n": 149,
+              "n_flagged": 1,
+              "n_errors": 27,
+              "flag_rate": 0.006711409395973154,
+              "precision": 0.0,
+              "recall": 0.0,
+              "base_error_rate": 0.18120805369127516
+            },
+            "analysis_not_success": {
+              "n": 149,
+              "n_flagged": 0,
+              "n_errors": 27,
+              "flag_rate": 0.0,
+              "precision": null,
+              "recall": 0.0,
+              "base_error_rate": 0.18120805369127516
+            }
+          },
+          "risk_coverage_n_attachment_options": [
+            {
+              "retain": 1.0,
+              "n_kept": 149,
+              "las": 0.8187919463087249
+            },
+            {
+              "retain": 0.9,
+              "n_kept": 134,
+              "las": 0.835820895522388
+            },
+            {
+              "retain": 0.8,
+              "n_kept": 119,
+              "las": 0.8319327731092437
+            },
+            {
+              "retain": 0.7,
+              "n_kept": 104,
+              "las": 0.8653846153846154
+            },
+            {
+              "retain": 0.5,
+              "n_kept": 74,
+              "las": 0.9054054054054054
+            }
+          ],
+          "las": 0.8187919463087249,
+          "n_tokens": 149
+        }
+      }
+    },
+    "structural_candidates_on": {
+      "structural_candidates": true,
+      "fixtures": {
+        "prago": {
+          "signals": {
+            "has_morph_alternatives": {
+              "n": 2712,
+              "n_flagged": 444,
+              "n_errors": 814,
+              "flag_rate": 0.16371681415929204,
+              "precision": 0.3761261261261261,
+              "recall": 0.20515970515970516,
+              "base_error_rate": 0.3001474926253687
+            },
+            "has_open_sense": {
+              "n": 2712,
+              "n_flagged": 840,
+              "n_errors": 814,
+              "flag_rate": 0.30973451327433627,
+              "precision": 0.37023809523809526,
+              "recall": 0.3820638820638821,
+              "base_error_rate": 0.3001474926253687
+            },
+            "has_attachment_options": {
+              "n": 2712,
+              "n_flagged": 2536,
+              "n_errors": 814,
+              "flag_rate": 0.9351032448377581,
+              "precision": 0.3024447949526814,
+              "recall": 0.9422604422604423,
+              "base_error_rate": 0.3001474926253687
+            },
+            "analysis_not_success": {
+              "n": 2712,
+              "n_flagged": 3,
+              "n_errors": 814,
+              "flag_rate": 0.0011061946902654867,
+              "precision": 1.0,
+              "recall": 0.0036855036855036856,
+              "base_error_rate": 0.3001474926253687
+            }
+          },
+          "risk_coverage_n_attachment_options": [
+            {
+              "retain": 1.0,
+              "n_kept": 2712,
+              "las": 0.6998525073746312
+            },
+            {
+              "retain": 0.9,
+              "n_kept": 2441,
+              "las": 0.7021712412945514
+            },
+            {
+              "retain": 0.8,
+              "n_kept": 2170,
+              "las": 0.6870967741935484
+            },
+            {
+              "retain": 0.7,
+              "n_kept": 1898,
+              "las": 0.6812434141201265
+            },
+            {
+              "retain": 0.5,
+              "n_kept": 1356,
+              "las": 0.6666666666666666
+            }
+          ],
+          "las": 0.6998525073746312,
+          "n_tokens": 2712
+        },
+        "cairo": {
+          "signals": {
+            "has_morph_alternatives": {
+              "n": 149,
+              "n_flagged": 14,
+              "n_errors": 27,
+              "flag_rate": 0.09395973154362416,
+              "precision": 0.2857142857142857,
+              "recall": 0.14814814814814814,
+              "base_error_rate": 0.18120805369127516
+            },
+            "has_open_sense": {
+              "n": 149,
+              "n_flagged": 40,
+              "n_errors": 27,
+              "flag_rate": 0.2684563758389262,
+              "precision": 0.15,
+              "recall": 0.2222222222222222,
+              "base_error_rate": 0.18120805369127516
+            },
+            "has_attachment_options": {
+              "n": 149,
+              "n_flagged": 129,
+              "n_errors": 27,
+              "flag_rate": 0.8657718120805369,
+              "precision": 0.20155038759689922,
+              "recall": 0.9629629629629629,
+              "base_error_rate": 0.18120805369127516
+            },
+            "analysis_not_success": {
+              "n": 149,
+              "n_flagged": 0,
+              "n_errors": 27,
+              "flag_rate": 0.0,
+              "precision": null,
+              "recall": 0.0,
+              "base_error_rate": 0.18120805369127516
+            }
+          },
+          "risk_coverage_n_attachment_options": [
+            {
+              "retain": 1.0,
+              "n_kept": 149,
+              "las": 0.8187919463087249
+            },
+            {
+              "retain": 0.9,
+              "n_kept": 134,
+              "las": 0.8656716417910447
+            },
+            {
+              "retain": 0.8,
+              "n_kept": 119,
+              "las": 0.8739495798319328
+            },
+            {
+              "retain": 0.7,
+              "n_kept": 104,
+              "las": 0.8942307692307693
+            },
+            {
+              "retain": 0.5,
+              "n_kept": 74,
+              "las": 0.918918918918919
+            }
+          ],
+          "las": 0.8187919463087249,
+          "n_tokens": 149
+        }
+      }
+    }
+  }
+}

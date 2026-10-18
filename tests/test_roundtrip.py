@@ -119,3 +119,44 @@ class TestTheBugsItCaught:
         """`1-a` (the ordinal "1st") came back as bare `a`. Digits are surface,
         not morphemes."""
         assert _roundtrips('La 1-a libro estas granda.')
+
+
+class TestContentLossClasses:
+    """Classes found by scripts/eval/roundtrip_audit.py (seed 11, n=2000):
+    123 dropped_token, 30 dropped_morpheme, 55 dropped_punctuation."""
+
+    @pytest.mark.parametrize('s', [
+        'Sudtirola vino estas bona.',
+        'La Sudtirola vino.',
+        'Li estas Sudtirola.',
+        'Nuntempe ĝi celas ideologion.',
+    ])
+    def test_capitalised_compound_keeps_its_first_morpheme(self, s):
+        """`_veto_by_usage` restored radiko from the lossy impl parse but not
+        `tigo`, so `Sudtirola` deparsed as `tirola`."""
+        assert deparse(parse(s)).lower() == s.lower()
+
+    def test_veto_restores_the_whole_morphology(self):
+        w = parse('Li estas Sudtirola.')['vortoj'][2]
+        assert w['plena_vorto'] == 'Sudtirola'
+        assert w.get('tigo') == 'sudtirol'
+
+    @pytest.mark.parametrize('s', [
+        'Ĝi estas krokodil-rivero.',
+        'Li estis murdita de korpo-gardisto.',
+        'La jud-nederlanda artisto venis.',
+    ])
+    def test_hyphenated_compound_keeps_its_modifiers(self, s):
+        """Head-only `tigo` dropped every modifier: `krokodil-rivero` -> `rivero`."""
+        assert deparse(parse(s)) == s
+
+    @pytest.mark.parametrize('s', [
+        'BWV 1014 – Sonatoj.',
+        'Pansche – Adolf Pansche (1841–1887)',
+        'Aliaj indikoj — NGC 5765A, estas galaksio.',
+    ])
+    def test_dashes_survive(self, s):
+        """preprocess_text turned em/en dashes into spaces, deleting them."""
+        out = deparse(parse(s))
+        for d in '–—':
+            assert out.count(d) == s.count(d), f'{s!r} -> {out!r}'

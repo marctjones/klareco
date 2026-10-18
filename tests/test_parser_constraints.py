@@ -222,7 +222,49 @@ def test_attachment_alternatives_use_final_surface_ids():
     assert expand_ast(json.loads(json.dumps(compact_ast(ast)))) == ast
 
 
-def test_structural_candidates_cover_local_nominal_heads_without_changing_selection():
+@pytest.fixture
+def structural_on(monkeypatch):
+    from klareco import syntax_graph
+    monkeypatch.setattr(syntax_graph, "STRUCTURAL_CANDIDATES", True)
+
+
+def test_default_parse_has_no_enumerated_candidates():
+    ast = parse("La knabo rapide vidas la katon en la domo.")
+    statuses = {c["status"] for c in ast["syntax"]["attachment_candidates"]}
+    assert "enumerated" not in statuses
+    assert statuses <= {"ambiguous_pp"}
+    assert all(c["generator"] == "pp-candidates-v1"
+               for c in ast["syntax"]["attachment_candidates"])
+
+
+def test_switch_on_restores_enumerated_candidates_without_changing_selection(structural_on):
+    text = "La knabo rapide vidas la katon en la domo."
+    on = parse(text)
+    from klareco import syntax_graph
+    syntax_graph.STRUCTURAL_CANDIDATES = False
+    off = parse(text)
+    assert any(c["status"] == "enumerated"
+               for c in on["syntax"]["attachment_candidates"])
+    sel = lambda a: [(w["id"], w["kapo"], w["rolo"]) for w in a["vortoj"]]
+    assert sel(on) == sel(off)
+    assert expand_ast(json.loads(json.dumps(compact_ast(on)))) == on
+
+
+def test_pp_or_nodes_carry_ambiguous_pp_status():
+    ast = parse("Hieraŭ, mi vidis la viron en la domo.")
+    pp = [c for c in ast["syntax"]["attachment_candidates"]
+          if c["generator"] == "pp-candidates-v1"]
+    assert pp and all(c["status"] == "ambiguous_pp" for c in pp)
+
+
+def test_legacy_unresolved_status_still_validates():
+    ast = parse("Hieraŭ, mi vidis la viron en la domo.")
+    for c in ast["syntax"]["attachment_candidates"]:
+        c["status"] = "unresolved"
+    compact_ast(ast)  # validates; older stored blobs keep reading
+
+
+def test_structural_candidates_cover_local_nominal_heads_without_changing_selection(structural_on):
     ast = parse("La knabo rapide vidas la katon.")
     words = {w["plena_vorto"]: w for w in ast["vortoj"]}
     candidates = {

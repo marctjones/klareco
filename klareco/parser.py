@@ -910,6 +910,10 @@ def _apply_capitalization_ratio(word_asts: list) -> None:
             ast['propra_nomo_evidence'] = 'capitalization_ratio'
 
 
+_MORPHOLOGY_KEYS = frozenset({'tigo', 'kunmetitaj_radikoj', 'morfemoj',
+                              'morfologia_formo', 'alternativoj', 'sencoj'})
+
+
 def _veto_by_usage(word_asts: list) -> None:
     """Usage also says NO — and that is where the precision was hiding.
 
@@ -940,12 +944,22 @@ def _veto_by_usage(word_asts: list) -> None:
             # a noun can take the subject slot. Re-analysing the LOWERCASED form
             # gives the reading the morphology would have produced if the word had
             # never been capitalised, which is exactly what the corpus says it is.
-            real = _parse_word_impl((ast.get('plena_vorto') or '').lower())
+            lower = (ast.get('plena_vorto') or '').lower()
+            real = _parse_word_impl(lower)
             if real.get('vortspeco') not in ('propra_nomo', 'nekonata', None):
+                # Run the SAME morphology pass parse_word() runs, and carry its
+                # whole output over. Copying only radiko/prefiksoj/sufiksoj left
+                # `tigo` unset, so the deparser rebuilt `Sudtirola` from the
+                # lossy impl radiko 'tirol' and emitted `tirola`.
+                real = _apply_senses(_apply_morphology(real, lower))
                 for k in ('vortspeco', 'radiko', 'prefiksoj', 'sufiksoj',
-                          'kazo', 'nombro', 'tempo'):
+                          'kazo', 'nombro', 'tempo', 'tigo',
+                          'kunmetitaj_radikoj', 'morfemoj', 'morfologia_formo',
+                          'alternativoj', 'sencoj'):
                     if k in real:
                         ast[k] = real[k]
+                    elif k in _MORPHOLOGY_KEYS:
+                        ast.pop(k, None)    # no stale reading of the old stem
                 ast['kategorio'] = real.get('kategorio')
                 ast['propra_nomo_evidence'] = None
 
@@ -2243,9 +2257,12 @@ def preprocess_text(text: str) -> str:
         text = text.replace(old, new)
 
     # Replace various dash types with spaces to separate words
-    text = text.replace('—', ' ')  # em-dash
-    text = text.replace('–', ' ')  # en-dash
-    text = text.replace('―', ' ')  # horizontal bar
+    # Pad rather than delete: the dash is then tokenised as punctuation and
+    # woven back into `vortoj` (the parser never sees it), so the round trip
+    # keeps it instead of silently dropping `NGC 5765 — NGC 5765A` -> `NGC 5765 NGC...`.
+    text = text.replace('—', ' — ')  # em-dash
+    text = text.replace('–', ' – ')  # en-dash
+    text = text.replace('―', ' ― ')  # horizontal bar
 
     # Normalize smart quotes to straight quotes (will be removed later)
     text = text.replace('"', '"')  # left double quote
@@ -4401,11 +4418,13 @@ def parse(text: str) -> dict:
         raise ValueError(
             f'Sentence parser input exceeds {MAX_SENTENCE_CHARACTERS} characters; '
             'segment document text into sentences before parsing')
-    return deepcopy(_parse_cached(text))
+    from . import syntax_graph
+    # The switch is part of the cache key: toggling it must not serve a stale parse.
+    return deepcopy(_parse_cached(text, syntax_graph.STRUCTURAL_CANDIDATES))
 
 
 @lru_cache(maxsize=10000)
-def _parse_cached(text: str):
+def _parse_cached(text: str, _structural_candidates: bool = False):
     """
     Parses an Esperanto sentence and returns a structured, morpheme-based AST.
 

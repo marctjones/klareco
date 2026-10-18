@@ -10,6 +10,20 @@ from difflib import SequenceMatcher
 import hashlib
 
 VERSION = 2
+
+# Opt-in switch for the bounded-local candidate generator
+# (_add_structural_candidates).  Default OFF (#933): it ~4x'd parse latency and
+# bloated stored ASTs without moving the selected tree.  Research scripts turn it
+# on explicitly (``syntax_graph.STRUCTURAL_CANDIDATES = True``) or per call
+# (``project(..., structural_candidates=True)``).  With it off,
+# ``attachment_candidates`` holds only the real PP OR-nodes written by the parser.
+STRUCTURAL_CANDIDATES = False
+
+# Candidate-entry statuses.  "unresolved" is the legacy value found in older
+# stored ASTs and is still accepted on read.
+STATUS_ENUMERATED = "enumerated"      # alternatives produced by the generator
+STATUS_AMBIGUOUS_PP = "ambiguous_pp"  # real PP OR-node from parser._attach_pp
+_CANDIDATE_STATUSES = {"unresolved", STATUS_ENUMERATED, STATUS_AMBIGUOUS_PP}
 SUPPORTED_VERSIONS = (1, VERSION)
 CLAUSE_RELATIONS = frozenset(
     ("root", "conj", "parataxis", "acl", "advcl", "ccomp", "xcomp", "csubj")
@@ -146,9 +160,11 @@ def _add_structural_candidates(tokens: list[dict]) -> None:
             word["alligo_opcioj"] = candidates
 
 
-def project(ast: dict, original: str, normalized: str) -> dict:
+def project(ast: dict, original: str, normalized: str,
+            structural_candidates: bool | None = None) -> dict:
     tokens = ast["vortoj"]
-    _add_structural_candidates(tokens)
+    if STRUCTURAL_CANDIDATES if structural_candidates is None else structural_candidates:
+        _add_structural_candidates(tokens)
     roots = validate_tokens(tokens)
     registry = {w["id"]: w for w in tokens}
     children = {i: [] for i in registry}
@@ -314,12 +330,14 @@ def project(ast: dict, original: str, normalized: str) -> dict:
         selected = {"head_id": word["kapo"], "relation": word["rolo"]}
         if selected not in options:
             options.append(selected)
+        enumerated = any(option.get("fonto") == "bounded-local-structure-v1"
+                         for option in word["alligo_opcioj"])
         ast["syntax"]["attachment_candidates"].append(
             {
                 "token_id": word["id"],
                 "selected": selected,
                 "options": options,
-                "status": "unresolved",
+                "status": STATUS_ENUMERATED if enumerated else STATUS_AMBIGUOUS_PP,
                 "completeness": "partial",
                 "generator": (
                     "structural-candidates-v1"
@@ -611,7 +629,7 @@ def _validate_v2(ast: dict, registry: dict, roots: list[int]) -> None:
             expected_options.append(candidate["selected"])
         if (
             candidate["options"] != expected_options
-            or candidate.get("status") != "unresolved"
+            or candidate.get("status") not in _CANDIDATE_STATUSES
             or candidate.get("completeness") != "partial"
             or candidate.get("generator") not in {
                 "pp-candidates-v1", "structural-candidates-v1"

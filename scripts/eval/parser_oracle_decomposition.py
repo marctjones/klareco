@@ -19,8 +19,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
+from klareco import syntax_graph
 from klareco.parser import parse
 from eval_conllu import read_gold
+
+# The oracle measures the bounded-local candidate generator's recall, so it opts
+# in explicitly (the runtime default is OFF, #933).  --pp-only turns it off.
+syntax_graph.STRUCTURAL_CANDIDATES = True
 
 
 def _surface(word: dict) -> str:
@@ -202,7 +207,10 @@ def main() -> None:
         Path("data/external/ud_esperanto_cairo/eo_cairo-ud-test.conllu"),
     ])
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--pp-only", action="store_true",
+                        help="disable the bounded-local generator (PP OR-nodes only)")
     args = parser.parse_args()
+    syntax_graph.STRUCTURAL_CANDIDATES = not args.pp_only
     report = {path.stem: measure(path) for path in args.paths}
     rendered = json.dumps(report, ensure_ascii=False, indent=2)
     print(rendered)

@@ -75,6 +75,18 @@ def _reconstruct_word(word_ast: dict) -> str:
     if any(c.isdigit() for c in pv):
         return pv
 
+    # A HYPHENATED compound (`korpo-gardisto`) is stored as the HEAD's analysis
+    # plus the modifiers in `kunmetajhoj`. `tigo`/`radiko` describe the head
+    # alone, so rebuilding from them silently dropped every modifier
+    # (`krokodil-rivero` -> `rivero`). Rebuild modifiers + head, hyphen-joined.
+    modifiers = word_ast.get('kunmetajhoj')
+    if modifiers and '-' in pv:
+        head = {k: v for k, v in word_ast.items()
+                if k not in ('kunmetajhoj', 'estas_kunmetita')}
+        head['plena_vorto'] = pv.rsplit('-', 1)[-1]
+        parts = [_reconstruct_word(m) for m in modifiers] + [_reconstruct_word(head)]
+        return '-'.join(parts)
+
     if vortspeco in _USE_PLENA_VORTO:
         return pv or word_ast.get('radiko') or ''
 

@@ -230,4 +230,62 @@ def refine_dependencies(tokens: list[dict]) -> list[AttachmentChange]:
                 "correlative-particle-v1",
                 [word["id"], other["id"]],
             )
+
+    # An adverb directly in front of a nominal modifies THAT nominal when it
+    # would otherwise hang off the clause verb: `nur homon`, `ne la nomon`,
+    # `sole pro motivoj`. Measured 2026-12-11: in the Prago + Cairo gold, 27 of
+    # the 28 advmod tokens whose head is a NOUN were attached to the verb. The
+    # grammar permits both readings (an adverb has no case or agreement to say
+    # what it scopes over), so this is a positional default, not a claim of
+    # certainty. Two guards, both from the measured counter-examples:
+    #   * the nominal is not the subject (`Hodiaŭ Maria venis` is a sentence
+    #     adverb); and
+    #   * with a preposition between, an adverb that directly follows a verb
+    #     stays with the verb (`demandas speciale pri mia lingvo`).
+    # Runs after predicate-adverb-v1 so a copula's adverb is already settled.
+    for index, word in enumerate(tokens):
+        if word["rolo"] != "advmod" or word.get("vortspeco") not in (
+            "adverbo", "partiklo"
+        ):
+            continue
+        head = registry.get(word["kapo"])
+        if head is None or head.get("vortspeco") != "verbo":
+            continue
+        cursor = index + 1
+        through_preposition = (
+            cursor < len(tokens) and tokens[cursor].get("vortspeco") == "prepozicio"
+        )
+        if through_preposition:
+            if index > 0 and tokens[index - 1].get("vortspeco") == "verbo":
+                continue
+            cursor += 1
+        while cursor < len(tokens) and tokens[cursor].get("vortspeco") in (
+            "artikolo", "adjektivo"
+        ):
+            cursor += 1
+        target = tokens[cursor] if cursor < len(tokens) else None
+        if (
+            target is None
+            or target.get("vortspeco") not in _LIST_NOMINAL_CLASSES
+            or target.get("rolo") == "nsubj"
+            # A clause-initial adverb followed by a bare nominal that PRECEDES
+            # the verb is a sentence adverb or a question particle in front of
+            # the subject (`Ĉu Maria ne havas ...`), not a focus adverb.
+            or (
+                not through_preposition
+                and target["id"] < head["id"]
+                and (
+                    index == 0
+                    or tokens[index - 1].get("vortspeco") == "interpunkcio"
+                )
+            )
+        ):
+            continue
+        attach(
+            word,
+            target["id"],
+            "advmod",
+            "adverb-before-nominal-v1",
+            [word["id"], head["id"], target["id"]],
+        )
     return changes

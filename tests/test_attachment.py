@@ -268,6 +268,33 @@ class TestAdverbScope:
         assert _dep(rows, 'rapide')['dep'] == 'advmod'
         assert _dep(rows, 'rapide')['head'] == _dep(rows, 'labori')['id']
 
+    def test_a_focus_adverb_before_a_noun_attaches_to_the_noun(self):
+        """`nur homon` — measured: 27 of 28 noun-headed gold advmod were sent
+        to the verb before adverb-before-nominal-v1."""
+        rows = _rows('Mi vidas nur homon.')
+        assert _dep(rows, 'nur')['dep'] == 'advmod'
+        assert _dep(rows, 'nur')['head'] == _dep(rows, 'homon')['id']
+
+    def test_the_adverb_reaches_the_noun_through_article_and_adjective(self):
+        rows = _rows('Mi vidis ne la grandan hundon.')
+        assert _dep(rows, 'ne')['head'] == _dep(rows, 'hundon')['id']
+
+    def test_the_adverb_reaches_the_noun_of_a_following_preposition(self):
+        rows = _rows('Mi restas en la domo sole pro la infanoj.')
+        assert _dep(rows, 'sole')['head'] == _dep(rows, 'infanoj')['id']
+
+    def test_a_sentence_adverb_before_the_subject_stays_with_the_verb(self):
+        rows = _rows('Hodiaŭ Maria venis.')
+        assert _dep(rows, 'hodiaŭ')['head'] == _dep(rows, 'venis')['id']
+
+    def test_an_adverb_right_after_its_verb_stays_before_a_preposition(self):
+        rows = _rows('Oni demandas speciale pri la lingvo.')
+        assert _dep(rows, 'speciale')['head'] == _dep(rows, 'demandas')['id']
+
+    def test_the_rule_is_recorded_in_the_attachment_trace(self):
+        trace = parse('Mi vidas nur homon.')['attachment_trace']
+        assert any(c['rule'] == 'adverb-before-nominal-v1' for c in trace)
+
 
 class TestCoordination:
     """#827 — 11.5% of LAS. Bick found coordination 4x over-represented among

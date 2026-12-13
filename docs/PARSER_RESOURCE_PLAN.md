@@ -34,10 +34,13 @@ Four readings set the order of work:
    a modal or auxiliary rather than the verb it governs (`devi` 37, `povi` 22,
    `bezoni` 7, `esti` 8). A further 41 gold `aux` tokens are themselves wrong
    (12 labelled `cop`, 13 attached to the wrong verb). Together they are about
-   110 tokens, roughly 4 points of Prago LAS. Most of it is the convention
+   110 tokens, roughly 4 points of Prago LAS. Part of it is the convention
    conflict recorded on 2026-12-12: Prago treats modals as `aux`, Cairo does
-   not. It is not a parsing failure and cannot be fixed against both rulers
-   at once.
+   not, so it cannot be fixed against both rulers at once. *Measured
+   2026-12-13 (R1a):* projecting to Prago's convention at export recovers
+   only +34 net (+58 / −24; Prago's own gold tags some modals VERB). The rest
+   needs native-tree fixes: infinitive arguments attached to the modal (R2),
+   `esti` labelled `cop` where gold has `aux`, and `devas esti X` chains.
 2. **Label-only errors are mostly the ruler, not the parser.** The biggest
    confusion, gold `nmod` → our `obl` (26), sits on verb-headed PPs, which
    the Prago gold itself labels `nmod` 79 times and `obl` 73 times (ledger
@@ -82,6 +85,11 @@ Each step is one ledger row. Each states its number, and the paired QA run
 (U1) is required wherever the frame changes.
 
 - **R1. Represent the verb chain explicitly; project conventions only at export.**
+  *Status 2026-12-13:* R1a (export projection, convention-adjusted Prago LAS
+  1951/2712 = 71.94%, native unchanged at 1917) is done. R1b (frame fields
+  `leksika_verbo` / `infinitivo`, consumers behind `KLARECO_LEXICAL_VERB`) is
+  built and default-off, awaiting its paired QA run; 119/500 `rebaseline_500`
+  questions have a functional frame verb in the question or gold sentence.
   Record modal + infinitive and `esti` + participle as one chain with a
   functional head and a lexical head. The QA frame's `verbo` becomes the
   lexical verb (`fari` in `povas fari`). The CoNLL-U exporter projects the

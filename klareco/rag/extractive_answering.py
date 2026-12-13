@@ -326,10 +326,18 @@ class ExtractiveAnswerGenerator:
                         keep = False
 
             elif question_type == QuestionType.WHO:
-                # WHO questions: Only keep facts with agent/person info
+                # WHO questions: Only keep facts with agent/person info.
+                # R3 (2026-12-13): a generic ACTION fact carries its doer in
+                # `fact.entity` (the subject), never in arguments['aganto'] —
+                # "Mikelanĝelo pentris la Sikstan Kapelon" → entity=Mikelanĝelo.
+                # Excluding ACTION dropped exactly the facts that answer "who
+                # did X"; the vortspeco gate below still requires a noun/name
+                # subject. Measured in-process on rebaseline_500[:100]:
+                # BM25 pool 52% → 61% (13 gained, 4 lost).
                 if 'aganto' not in fact.arguments:
                     # Exception: Relations that identify people
-                    if fact.relation not in [RelationType.CREATED_BY, RelationType.FOUNDED]:
+                    if fact.relation not in [RelationType.CREATED_BY, RelationType.FOUNDED,
+                                             RelationType.ACTION]:
                         # Still allow IS-A facts (they might define who someone is)
                         if fact.relation != RelationType.IS_A:
                             keep = False

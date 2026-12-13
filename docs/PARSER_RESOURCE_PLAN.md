@@ -121,6 +121,24 @@ Each step is one ledger row. Each states its number, and the paired QA run
   - Read `kazo` off the correlative, per CLAUDE.md rule 5.
   - Numbers: paired QA answer accuracy, and the count of
     "Object verification removed all facts" fallbacks per run.
+  - *Status 2026-12-13, built and awaiting the paired run.* Measuring first
+    changed the scope:
+    - The fallback warning marks a no-op: the filter returns everything.
+      Junk objects matter only where `kio` matched relative-clause facts
+      (*…, kio signifas…*, "…, which means…"). That happened on 5 of the 16
+      junk-object questions: 1 answer became correct, none became wrong.
+    - The common fallback on ordinary nouns has a different cause. The
+      WHO type filter runs first and drops every generic `ACTION` fact,
+      because their doer is stored in `entity`, not `aganto`, so the
+      matching facts never reach object verification. Letting `ACTION`
+      through, with the existing noun/name subject gate, took
+      `rebaseline_500[:100]` from 52% to 61% on the BM25 pool (13 gained,
+      4 lost). Measured in-process; the probe's baseline matched the
+      benchmark on 100/100.
+    - The 4 losses are question-typing errors: *En kiu jaro…* ("In which
+      year…") is typed WHO. That is the next fix in this area.
+    - Correction: these fallbacks are **not** caused by the stale store
+      columns. The extractor reads freshly parsed ASTs.
 - **R4. The relative-pronoun siblings of `c68f203`.**
   - Open cases: `en kiu domo li loĝas`, `en kiu ŝia familio loĝis`,
     `kies libron mi legis`. In each, the subject slot is corrupted.

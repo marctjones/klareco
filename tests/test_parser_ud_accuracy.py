@@ -171,6 +171,16 @@ def test_parser_labeled_attachment_count(tb, correct):
     assert round(result['las_all'] * result['gold_tokens']) >= correct
 
 
+def test_prago_convention_adjusted_attachment_count():
+    """Prago scored under its own modal-as-AUX convention (R1a, 2026-12-13).
+
+    Convention-adjusted, so it is a separate floor and NEVER the headline; the
+    native floors above are the strict ruler and stay unprojected."""
+    _require(_PATHS['prago'])
+    result = eval_conllu.evaluate(str(_PATHS['prago']), convention='prago')
+    assert round(result['las_all'] * result['gold_tokens']) >= 1951
+
+
 # --- per-sentence AST quality: the parser must not CRASH on gold text --------
 @pytest.mark.parametrize("tb", TREEBANKS)
 def test_no_parse_crashes_and_well_formed_ast(tb):

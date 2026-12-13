@@ -123,17 +123,77 @@ def feats(w: dict) -> str:
     return "|".join(sorted(f)) or "_"
 
 
+# --- treebank annotation conventions (EXPORT-ONLY projections) --------------
+#
+# The two Esperanto UD treebanks disagree on modal verbs. UD-Prago annotates
+# `devi`, `povi` and `bezoni` before an infinitive as AUX of the infinitive
+# (`devas legi`: legi is the head, devas is `aux`); UD-Cairo keeps the modal as
+# the clause head with the infinitive as `xcomp`, which is also what the native
+# parser builds. No single tree can score well on both rulers, so the native
+# tree stays as it is and a convention is applied only when serializing.
+#
+# This is a description of how a TREEBANK annotates, not linguistic knowledge
+# the parser uses, so it lives here beside the other UD scheme tables
+# (`_COPULA_ROOTS`, `_KORELATIVO_UPOS`). The roots are the three lemmas Prago
+# tags AUX (13 devi, 7 povi, 1 bezoni); Prago itself is not consistent and tags
+# a few of them VERB, which costs those tokens under this projection (measured
+# 2026-12-13: +58 / -24 Prago tokens). Scores computed under a projection are
+# reported as convention-adjusted, never as the strict headline.
+CONVENTIONS = ("native", "prago")
+_MODAL_AUX_ROOTS = {"prago": frozenset({"dev", "pov", "bezon"})}
+
+
+def project_convention(words: list[dict], convention: str = "native") -> list[dict]:
+    """Return token rows re-headed to a treebank's convention (copies; the AST is
+    never modified). `native` returns the rows unchanged."""
+    if convention not in CONVENTIONS:
+        raise ValueError(f"Unknown CoNLL-U convention: {convention!r}")
+    if convention == "native":
+        return words
+    rows = [dict(w) for w in words]
+    modal_roots = _MODAL_AUX_ROOTS[convention]
+    for modal in rows:
+        if (
+            modal.get("vortspeco") != "verbo"
+            or (modal.get("radiko") or "").lower() not in modal_roots
+        ):
+            continue
+        infinitives = [
+            x
+            for x in rows
+            if x.get("kapo") == modal["id"]
+            and x.get("rolo") == "xcomp"
+            and x.get("modo") == "infinitivo"
+        ]
+        if not infinitives:
+            continue
+        lexical = infinitives[0]
+        # The infinitive takes over the modal's place in the tree, every other
+        # dependent of the modal moves to it, and the modal becomes its `aux`.
+        lexical["kapo"], lexical["rolo"] = modal["kapo"], modal["rolo"]
+        for row in rows:
+            if row is not lexical and row.get("kapo") == modal["id"]:
+                row["kapo"] = lexical["id"]
+        modal["kapo"], modal["rolo"] = lexical["id"], "aux"
+        modal["_upos"] = "AUX"
+    return rows
+
+
 def _kern(node):
     if not isinstance(node, dict):
         return None
     return node.get("kerno", node)
 
 
-def ast_to_conllu(ast: dict, sent_id: str = "1", *, strict: bool = False) -> str:
+def ast_to_conllu(
+    ast: dict, sent_id: str = "1", *, strict: bool = False, convention: str = "native"
+) -> str:
     """Export an existing expanded AST without reparsing or changing its analysis.
 
     Strict mode requires a single complete dependency tree. Diagnostic mode keeps
     forests explicit; multiple-root output is not a valid UD gold tree.
+    `convention` re-heads the exported rows to a treebank's annotation scheme
+    (see `project_convention`); the AST itself is validated first and untouched.
     """
     from .syntax_graph import validate_ast, validate_tokens
 
@@ -146,6 +206,9 @@ def ast_to_conllu(ast: dict, sent_id: str = "1", *, strict: bool = False) -> str
         or any(c in sent_id for c in "\r\n\t")
     ):
         raise ValueError("CoNLL-U sentence id must be a single nonempty field")
+    if convention != "native":
+        ordered = project_convention(ordered, convention)
+        roots = validate_tokens(ordered)
     if [w["id"] for w in ordered] != list(range(1, len(ordered) + 1)):
         raise ValueError("CoNLL-U export requires contiguous surface token IDs")
     if any((w["kapo"] == 0) != (w["rolo"] == "root") for w in ordered):
@@ -191,7 +254,7 @@ def ast_to_conllu(ast: dict, sent_id: str = "1", *, strict: bool = False) -> str
                     str(word["id"]),
                     field(word.get("surface_form", word["plena_vorto"])),
                     field(word.get("radiko") or "_"),
-                    upos(word),
+                    word.get("_upos") or upos(word),
                     "_",
                     feats(word),
                     str(word["kapo"]),
@@ -204,6 +267,8 @@ def ast_to_conllu(ast: dict, sent_id: str = "1", *, strict: bool = False) -> str
     return "\n".join(lines) + "\n\n"
 
 
-def to_conllu(text: str, sent_id: str = "1", *, strict: bool = False) -> str:
+def to_conllu(
+    text: str, sent_id: str = "1", *, strict: bool = False, convention: str = "native"
+) -> str:
     """Parse once, then serialize exactly the selected dependency graph."""
-    return ast_to_conllu(parse(text), sent_id, strict=strict)
+    return ast_to_conllu(parse(text), sent_id, strict=strict, convention=convention)

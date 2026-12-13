@@ -48,7 +48,7 @@ Usage:
     python scripts/eval/eval_conllu.py
     python scripts/eval/eval_conllu.py --emit out.conllu
 
-Last Updated: 2026-09-05
+Last Updated: 2026-12-13
 Author: Claude (with Marc Jones)
 Related Issues: #713, #820
 See Also: docs/PARSER_DESIGN.md, https://aclanthology.org/2025.udw-1.3/
@@ -56,7 +56,9 @@ See Also: docs/PARSER_DESIGN.md, https://aclanthology.org/2025.udw-1.3/
 
 from __future__ import annotations
 
-# CHANGELOG: 2026-09-05: expose token diagnostics using the scoring alignment.
+# CHANGELOG: 2026-12-13: evaluate(convention=...) and a convention-adjusted LAS line
+#   (export-only treebank projection, klareco.conllu.project_convention; R1a).
+# 2026-09-05: expose token diagnostics using the scoring alignment.
 
 import argparse
 import sys
@@ -68,9 +70,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 from klareco.conllu import to_conllu
 
 TREEBANKS = [
-    ('PRAGO (in-corpus)', 'data/external/ud_esperanto_prago/eo_prago-ud-test.conllu'),
-    ('CAIRO (HELD OUT)', 'data/external/ud_esperanto_cairo/eo_cairo-ud-test.conllu'),
+    ('PRAGO (development-informed)', 'data/external/ud_esperanto_prago/eo_prago-ud-test.conllu'),
+    ('CAIRO (development-informed)', 'data/external/ud_esperanto_cairo/eo_cairo-ud-test.conllu'),
 ]
+
+# Each treebank's own annotation convention (klareco.conllu.CONVENTIONS). Scores
+# under it are CONVENTION-ADJUSTED and reported beside, never instead of, the
+# native (strict) score. Cairo annotates modals the way the native parser does.
+TREEBANK_CONVENTION = {'prago': 'prago', 'cairo': 'native'}
+
+
+def treebank_convention(path: str) -> str:
+    name = Path(path).name.lower()
+    for key, convention in TREEBANK_CONVENTION.items():
+        if key in name:
+            return convention
+    return 'native'
 
 
 def read_gold(path: str) -> list[dict]:
@@ -109,7 +124,7 @@ def parse_our_conllu(block: str) -> list[dict]:
 
 
 def evaluate(path: str, emit: list | None = None,
-             diagnostics: list | None = None) -> dict:
+             diagnostics: list | None = None, convention: str = 'native') -> dict:
     gold_sents = read_gold(path)
     uas = las = pos_ok = lemma_ok = morph_ok = 0
     aligned = 0
@@ -137,7 +152,7 @@ def evaluate(path: str, emit: list | None = None,
     for i, g in enumerate(gold_sents):
         text = g['text'] or ' '.join(t['form'] for t in g['tokens'])
         try:
-            block = to_conllu(text, sent_id=str(i + 1))
+            block = to_conllu(text, sent_id=str(i + 1), convention=convention)
         except Exception as exc:
             crashed += 1          # every token in this sentence now scores ZERO
             if diagnostics is not None:
@@ -340,6 +355,11 @@ def main() -> int:
               f'unaligned counted WRONG')
         print(f'    LAS_all                        {r["las_all"]:6.1%}   '
               f'unaligned counted WRONG')
+        conv = treebank_convention(path)
+        if conv != 'native':
+            ra = evaluate(path, convention=conv)
+            print(f'    LAS_all convention-adjusted    {ra["las_all"]:6.1%}   '
+                  f'({conv} scheme; NOT the headline)')
         print(f'    lemma accuracy                 {r["lemma_all"]:6.1%}   unaligned counted WRONG')
         print(f'    morphology accuracy            {r["morphology_all"]:6.1%}   unaligned counted WRONG')
         print(f'    root sentence accuracy         {r["root_sentence_accuracy"]:6.1%}')

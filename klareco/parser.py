@@ -3187,6 +3187,14 @@ def _attach_pp(word_asts: list, w: dict, i: int, gov, verb: int) -> None:
         w['kapo'], w['rolo'] = noun or verb, 'nummod'
         return
 
+    # (0b) A RELATIVE PRONOUN AFTER A PREPOSITION belongs to ITS OWN clause:
+    #      `la lando, en KIU mi naskiĝis` — `en kiu` is an adjunct of `naskiĝis`,
+    #      not a modifier of `lando`. Searching backward for a noun found the
+    #      antecedent, which is outside the clause the pronoun opens.
+    if prep and verb and _is_ki_correlative(w):
+        w['kapo'], w['rolo'] = verb, 'obl'
+        return
+
     # (1) THE ACCUSATIVE OF DIRECTION. `en la domoN` = INTO the house — motion,
     #     therefore the VERB. This is a hard, morphological signal that English
     #     simply does not have, and it is free.
@@ -4362,6 +4370,13 @@ def _clause_role(marker) -> str:
 # (including me) re-implements it in six months because it "obviously should help".
 
 
+def _frame_head(slot):
+    """The head word of a frame slot (a bare word or a vortgrupo), else None."""
+    if not isinstance(slot, dict):
+        return None
+    return slot.get('kerno') if slot.get('tipo') == 'vortgrupo' else slot
+
+
 def build_clauses(word_asts: list) -> list[dict]:
     """One predicate-argument frame PER CLAUSE. This is the tree."""
     out: list[dict] = []
@@ -4385,6 +4400,17 @@ def build_clauses(word_asts: list) -> list[dict]:
                                                          if w.get('vortspeco') == 'adjektivo']}
             continue                        # verbless fragment: no frame to build
         frame = parse_clause(words)
+        # `la lando, en KIU mi naskiĝis`: the relative pronoun opens its clause
+        # but a preposition governs it, so it is the OBJECT OF THAT PREPOSITION,
+        # not the subject — the subject is `mi`. The preposition sits outside
+        # the clause span, so parse_clause cannot see it and gives `kiu` the
+        # subject slot, which demoted the real subject to an nmod.
+        if (len(words) > 1 and _is_ki_correlative(words[0])
+                and _is_pp_governed(word_asts, span[0])
+                and _frame_head(frame.get('subjekto')) is words[0]):
+            pronoun = words[0]
+            frame = parse_clause(words[1:])
+            frame['aliaj'] = [pronoun] + list(frame.get('aliaj') or [])
         frame['tipo'] = 'propozicio'
         frame['rolo'] = _clause_role(words[0] if words else None)
         if interrupted_subject is not None and frame['rolo'] == 'ĉefa':

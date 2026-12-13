@@ -296,6 +296,34 @@ class TestAdverbScope:
         assert any(c['rule'] == 'adverb-before-nominal-v1' for c in trace)
 
 
+class TestRelativePronounAfterPreposition:
+    """`la lando, en KIU mi naskiĝis` — the pronoun is the object of `en`, and
+    the subject of the relative clause is `mi`. The preposition sits outside
+    the clause span, so `kiu` used to take the subject slot and demote `mi`
+    to an nmod of the antecedent."""
+
+    def test_the_real_subject_stays_the_subject(self):
+        rows = _rows('La lando, en kiu mi naskiĝis, estas bela.')
+        assert _dep(rows, 'mi')['dep'] == 'nsubj'
+        assert _dep(rows, 'mi')['head'] == _dep(rows, 'naskiĝis')['id']
+
+    def test_the_pronoun_belongs_to_its_own_clause_verb(self):
+        for s, verb in (('La viro, kun kiu mi parolis, venis.', 'parolis'),
+                        ('La libro, pri kiu li parolas, estas bona.', 'parolas')):
+            rows = _rows(s)
+            assert _dep(rows, 'kiu')['head'] == _dep(rows, verb)['id'], s
+            assert _dep(rows, 'kiu')['dep'] == 'obl', s
+
+    def test_a_subject_relative_pronoun_is_still_the_subject(self):
+        rows = _rows('La homo, kiu venis, estas mia amiko.')
+        assert _dep(rows, 'kiu')['dep'] == 'nsubj'
+        assert _dep(rows, 'kiu')['head'] == _dep(rows, 'venis')['id']
+
+    def test_a_clause_with_no_other_subject_keeps_working(self):
+        rows = _rows('La lando, en kiu loĝas milionoj, estas granda.')
+        assert _dep(rows, 'kiu')['head'] == _dep(rows, 'loĝas')['id']
+
+
 class TestCoordination:
     """#827 — 11.5% of LAS. Bick found coordination 4x over-represented among
     Esperanto attachment errors, second only to PP attachment.

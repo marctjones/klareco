@@ -894,6 +894,11 @@ rerankers-tied claims formerly here were all falsified by a live-store audit on
   (**#881, P0**). Math (#772) is the only live symbolic module (5/5 smoke).
 - Rerankers DIFFERENTIATED on honest sets (`qa_gold_v2`, n=1345): B/H/J beat
   BM25 (CI excludes 0); I_clause_aware is significantly worse (#860, #861).
+  ⚠️ **Corrected 2026-12-13:** until `d8d9be2` the bench's `G_ast_aware` never
+  ran (swallowed schema error → BM25 order) and `H_hybrid` was B with a BM25
+  "bonus", so H's #860 win credits the phrase boost, not the tree. Fixed, on
+  `rebaseline_500`: G ≈ BM25 (churn), H ties B on accuracy but beats it on
+  MRR/recall@10 (CIs exclude 0). See `bench_history.jsonl`.
 
 **Active priority** (decided 2026-07-18): **the orchestration core FIRST** —
 enforce the thought contract, then admit optional modules to a stable

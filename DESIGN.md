@@ -386,6 +386,13 @@ Everything the rerankers *share* is alive; everything that makes any one of them
 the empty columns.** The smart reranker is already written. It is running on
 nothing.
 
+**Corrected 2026-12-13:** in `multi_reranker_bench.py` it was not running at
+all. Its SELECT named the two moved columns, the error was swallowed, and G
+returned BM25 order on 500/500 questions (fixed in `d8d9be2`). Running for
+real on `rebaseline_500`, G alone is churn (33 answers lost, 33 gained vs
+BM25), but as H_hybrid's bonus it beats B_phrase_query on MRR (+0.0049) and
+recall@10 (+2.0 pts), both CIs excluding 0, while tying it on answers.
+
 **Updated 2026-07-20, and the diagnosis is now sharper than "empty columns".**
 Two of these three are not sparse — they are *absent* or *mismatched*:
 

@@ -209,22 +209,25 @@ loads the `ALIASO` bridge at construction (default-on, #872) and
 
 ### Mandatory Rules
 
-**1. AST access — read the `ast_json` blob; never reconstruct, never re-parse**
+**1. AST access — parse the stored `text` on demand (#943); never reconstruct a graph**
 ```python
-# ✅ DO THIS — the store carries the parsed AST as a JSON blob (~0.9 ms):
-import json, duckdb
-con = duckdb.connect('data/indexes/duckdb_store.db', read_only=True)
-ast = json.loads(con.execute(
-    "SELECT ast_json FROM sentences WHERE sid = ?", [sid]).fetchone()[0])
-
-# ✅ For text that is NOT in the store (e.g. the user's question), parse it:
+# ✅ DO THIS — the store keeps `text` plus the shredded filter columns, NOT
+#    parse trees (they were ~97% of the sentences table and went stale every
+#    time the parser improved). Parse the candidates you actually need:
+import duckdb
 from klareco.parser import parse
-ast = parse(question)          # ~milliseconds
+con = duckdb.connect('data/indexes/duckdb_store.db', read_only=True)
+text = con.execute("SELECT text FROM sentences WHERE sid = ?", [sid]).fetchone()[0]
+ast = parse(text)              # ~1 ms, always the CURRENT parser
+
+# The retriever does this for its top-k (DuckDBRetriever, default
+# parse_on_demand=True). KLARECO_PARSE_ON_DEMAND=0 reads a stored `ast_json`
+# instead, but only a store that still has the column can serve it.
+# Never parse the WHOLE corpus per query: first-stage filtering runs on the
+# shredded columns and the Whoosh index, which are built once.
 
 # ❌ NEVER: KuzuASTReconstructor — the Kuzu DB no longer exists, and the
 #    reconstructor was measured at ~17,000 ms per AST before removal.
-# ❌ NEVER: re-parse a sentence that is already in the store. The blob is
-#    ~50x faster and is what was actually indexed.
 ```
 
 **2. Query the ontology instead of hardcoding lists**
@@ -287,7 +290,7 @@ Before implementing ANY feature, ask:
 - [ ] Does this need verb synonyms? → Query the verb class, don't list roots
 - [ ] Does this need importance ranking? → Query `SkemaSloto.graveco_pezo`
 - [ ] Am I creating a hardcoded list? → STOP. Restore/extend the ontology instead.
-- [ ] Am I re-parsing a sentence already in the store? → STOP, read `ast_json`
+- [ ] Am I parsing MANY sentences per query? → STOP, filter on the shredded columns first, parse only the top-k
 - [ ] Am I pattern matching on word forms or question strings? → STOP, use the AST's
       grammatical features (`kazo`, `vortspeco`, `sufiksoj`) — they are already there
 
@@ -300,7 +303,7 @@ Before implementing ANY feature, ask:
 | Verb synonym lists | Query the `VerbaKlaso` members |
 | Hardcoded importance weights | Query `SkemaSloto.graveco_pezo` |
 | `if question.startswith('Kiu')` | Read `kazo` / `vortspeco` off the interrogative AST node |
-| Re-parsing an indexed sentence | `json.loads(ast_json)` from the store (~0.9 ms) |
+| Scanning trees for every row | Filter on shredded columns + Whoosh, `parse(text)` the top-k only |
 | `KuzuASTReconstructor` | **Removed.** Kuzu no longer exists. |
 
 ### Files That Should NOT Exist

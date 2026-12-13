@@ -37,7 +37,10 @@ class RetrieveStage(PipelineStage):
     REQUIRES = (
         TableDependency(
             'sentences',
-            columns=('sid', 'text', 'ast_json', 'subj_vortspeco', 'obj_radiko'),
+            # `ast_json` is deliberately absent (#943): trees are parsed from
+            # `text` on demand. Stored-blob mode (KLARECO_PARSE_ON_DEMAND=0) fails
+            # loudly in the retriever itself if the column is missing.
+            columns=('sid', 'text', 'subj_vortspeco', 'obj_radiko'),
             issue='#905',
         ),
     )

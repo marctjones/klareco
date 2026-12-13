@@ -77,7 +77,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 import duckdb
 import pandas as pd
 
-from klareco.parser import expand_ast
+from klareco.parser import expand_ast, parse
 
 DB = 'data/indexes/duckdb_store.db'
 
@@ -120,6 +120,12 @@ def main() -> int:
               rolo         VARCHAR,   -- the relation
               dep_radiko   VARCHAR    -- the DEPENDENT's root
             )"""
+    # #943: a store built without parse trees is read by parsing `text`.
+    has_blob = bool(con.execute(
+        "SELECT count(*) FROM information_schema.columns "
+        "WHERE table_name = 'sentences' AND column_name = 'ast_json'"
+    ).fetchone()[0])
+    blob_col = 'ast_json' if has_blob else 'NULL'
     cursor = -1  # keyset: process sids strictly greater than this
     if not args.dry_run:
         exists = con.execute(
@@ -149,17 +155,18 @@ def main() -> int:
         # keyset pagination — WHERE sid > cursor is O(log n) via the sid index,
         # unlike OFFSET which re-scans every skipped row on a 4.6M-row table.
         rows = con.execute(
-            'SELECT sid, ast_json FROM sentences WHERE sid > ? '
+            f'SELECT sid, text, {blob_col} FROM sentences WHERE sid > ? '
             'ORDER BY sid LIMIT ?', [cursor, take]).fetchall()
         if not rows:
             break
         cursor = rows[-1][0]
         batch = []
-        for sid, aj in rows:
-            if not aj:
+        for sid, text, aj in rows:
+            if not aj and not text:
                 continue
             try:
-                ast = expand_ast(json.loads(aj))
+                # #943: with no stored blob the tree is parsed from `text`.
+                ast = expand_ast(json.loads(aj)) if aj else parse(text)
             except Exception:
                 continue
             toks = ast.get('vortoj') or []

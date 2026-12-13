@@ -75,15 +75,16 @@ class DuckDBRetriever:
                  parse_on_demand: Optional[bool] = None):
         """
         parse_on_demand (#943): build each top-k candidate's AST by parsing its
-        `text` with the CURRENT parser instead of decoding the stored `ast_json`.
-        Default OFF (None -> env KLARECO_PARSE_ON_DEMAND, '1' enables) until the
-        paired benchmark in #943 carries a number. In this mode the blob column
-        is never read, so the stored tree can be stale, old-format, or absent
-        from the SELECT entirely. Measured 2026-12-12: ~0.8-1.1 ms/sentence, so
-        ~+25 ms/question at k=100 against reading the stored blob.
+        `text` with the CURRENT parser. This is the DEFAULT (None -> env
+        KLARECO_PARSE_ON_DEMAND, which defaults to '1'); the store no longer
+        keeps parse trees. Set KLARECO_PARSE_ON_DEMAND=0 (or pass False) to read
+        a stored `ast_json` instead; that needs a store that still has the
+        column and raises loudly if it is absent or NULL. Measured 2026-12-12:
+        ~0.8-1.1 ms/sentence, and end-to-end latency within noise of the blob
+        read (p50 295 vs 290 ms at top_k=20).
         """
         if parse_on_demand is None:
-            parse_on_demand = os.environ.get('KLARECO_PARSE_ON_DEMAND', '0') == '1'
+            parse_on_demand = os.environ.get('KLARECO_PARSE_ON_DEMAND', '1') != '0'
         self.parse_on_demand = bool(parse_on_demand)
         self.whoosh_index_dir = Path(whoosh_index_dir)
         self.duckdb_path = Path(duckdb_path)

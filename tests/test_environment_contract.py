@@ -95,6 +95,11 @@ class TestStoreCoherence:
 
 class TestColumnsAreInformative:
     def test_ast_json_is_populated_and_parses(self, con):
+        # #943: the store may no longer keep parse trees (they are parsed from
+        # `text` on demand). The contract applies only while the column exists.
+        have = {r[0] for r in con.execute('DESCRIBE sentences').fetchall()}
+        if 'ast_json' not in have:
+            pytest.skip('store has no ast_json column (#943: trees parsed on demand)')
         total = con.execute('SELECT count(*) FROM sentences').fetchone()[0]
         n = con.execute(
             "SELECT count(*) FROM sentences WHERE ast_json IS NOT NULL AND ast_json <> ''"

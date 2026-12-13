@@ -110,7 +110,7 @@ if ! done_stage build_store; then
     [ -f "$SIDE_DB" ] && RESUME_FLAG="--resume" && log "  side store exists — resuming"
     log "STAGE 2/11 build_store: reparse -> $SIDE_DB + $SIDE_WHOOSH $RESUME_FLAG"
     KLARECO_DUCK="$SIDE_DB" KLARECO_WHOOSH="$SIDE_WHOOSH" \
-        python scripts/index/build_duckdb_store.py --skip-ontology $RESUME_FLAG
+        python scripts/index/build_duckdb_store.py --no-blob --skip-ontology $RESUME_FLAG
     mark_stage build_store
 fi
 

@@ -22,7 +22,9 @@ def test_corrupt_stored_ast_does_not_become_empty_evidence(mini_store, tmp_path,
     shutil.copy2(original, target)
     with duckdb.connect(str(target)) as con:
         con.execute('UPDATE sentences SET ast_json = ?', [blob])
-    retriever = DuckDBRetriever(whoosh, target)
+    # Stored-blob mode is what reads (and must reject) a corrupt blob; the
+    # default mode (#943) never reads it.
+    retriever = DuckDBRetriever(whoosh, target, parse_on_demand=False)
     try:
         with pytest.raises(ValueError):
             retriever.retrieve_with_ast_roles(parse('Kiu kreis Esperanton?'), top_k=3)
@@ -40,8 +42,18 @@ def _close(retriever):
         retriever._cached_searcher.close()
 
 
-def test_parse_on_demand_is_off_by_default(mini_store, monkeypatch):
+def test_parse_on_demand_is_the_default(mini_store, monkeypatch):
     monkeypatch.delenv('KLARECO_PARSE_ON_DEMAND', raising=False)
+    original, whoosh = mini_store
+    retriever = DuckDBRetriever(whoosh, original)
+    try:
+        assert retriever.parse_on_demand is True
+    finally:
+        _close(retriever)
+
+
+def test_env_switch_restores_stored_blob_mode(mini_store, monkeypatch):
+    monkeypatch.setenv('KLARECO_PARSE_ON_DEMAND', '0')
     original, whoosh = mini_store
     retriever = DuckDBRetriever(whoosh, original)
     try:
@@ -50,12 +62,18 @@ def test_parse_on_demand_is_off_by_default(mini_store, monkeypatch):
         _close(retriever)
 
 
-def test_env_switch_enables_parse_on_demand(mini_store, monkeypatch):
-    monkeypatch.setenv('KLARECO_PARSE_ON_DEMAND', '1')
+def test_stored_mode_on_a_blobless_store_fails_loudly(mini_store, tmp_path):
+    """Asking for stored trees from a store that has none must raise, not
+    return empty evidence."""
     original, whoosh = mini_store
-    retriever = DuckDBRetriever(whoosh, original)
+    target = tmp_path / 'blobless.db'
+    shutil.copy2(original, target)
+    with duckdb.connect(str(target)) as con:
+        con.execute('ALTER TABLE sentences DROP COLUMN ast_json')
+    retriever = DuckDBRetriever(whoosh, target, parse_on_demand=False)
     try:
-        assert retriever.parse_on_demand is True
+        with pytest.raises(Exception):
+            retriever.retrieve_with_ast_roles(parse('Kiu kreis Esperanton?'), top_k=3)
     finally:
         _close(retriever)
 

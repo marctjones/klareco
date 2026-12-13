@@ -58,7 +58,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import duckdb
 
-from klareco.parser import expand_ast
+from klareco.parser import expand_ast, parse
 
 DB = 'data/indexes/duckdb_store.db'
 
@@ -96,24 +96,29 @@ def main() -> int:
         con.execute('DROP TABLE IF EXISTS clauses_new')
         con.execute(SCHEMA)
 
+    has_blob = bool(con.execute(
+        "SELECT count(*) FROM information_schema.columns "
+        "WHERE table_name = 'sentences' AND column_name = 'ast_json'"
+    ).fetchone()[0])
+    # #943: a store built without parse trees is read by parsing `text`.
+    blob_col = 'ast_json' if has_blob else 'NULL'
     n_rows = n_multi = 0
     offset = 0
     while offset < tot:
         rows = con.execute(
-            'SELECT sid, ast_json FROM sentences ORDER BY sid '
+            f'SELECT sid, text, {blob_col} FROM sentences ORDER BY sid '
             f'LIMIT {args.batch} OFFSET {offset}').fetchall()
         if not rows:
             break
         batch = []
-        for sid, aj in rows:
-            if not aj:
+        for sid, text, aj in rows:
+            if not aj and not text:
                 continue
             try:
-                # The blob is COMPACT: `vortoj` holds every token once and
-                # everything else is an ID reference (the same token dict was
-                # being serialised three times, which took the corpus from 20 GB
-                # to 101 GB). expand_ast resolves the references back.
-                ast = expand_ast(json.loads(aj))
+                # A stored blob is COMPACT: `vortoj` holds every token once and
+                # everything else is an ID reference; expand_ast resolves them.
+                # With no stored blob (#943) the tree is parsed from `text`.
+                ast = expand_ast(json.loads(aj)) if aj else parse(text)
             except Exception:
                 continue
             clauses = ast.get('propozicioj')

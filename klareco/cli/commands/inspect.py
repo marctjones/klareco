@@ -3,7 +3,7 @@ Inspect the environment and the store.
 
   doctor        preflight the runtime (raises loudly if unusable) + summary
   info          versions + capability status
-  inspect ast   print a stored sentence's AST (read ast_json — never re-parse)
+  inspect ast   print a stored sentence's AST (parsed from its text with the current parser, #943)
   inspect store row counts, schema, ontology edges, index freshness
 """
 from __future__ import annotations
@@ -80,10 +80,11 @@ def cmd_inspect_ast(args) -> int:
     if not Path(DEFAULT_DB).exists():
         return err(f"store not found: {DEFAULT_DB}")
     row = _connect().execute(
-        "SELECT ast_json FROM sentences WHERE sid = ?", [args.sid]).fetchone()
+        "SELECT text FROM sentences WHERE sid = ?", [args.sid]).fetchone()
     if not row:
         return err(f"no sentence with sid={args.sid}")
-    print(_json.dumps(_json.loads(row[0]), indent=2, ensure_ascii=False))
+    from klareco.parser import parse
+    print(_json.dumps(parse(row[0]), indent=2, ensure_ascii=False))
     return EXIT_OK
 
 

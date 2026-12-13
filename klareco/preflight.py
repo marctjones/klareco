@@ -243,6 +243,11 @@ def _check_duckdb(duckdb_path: Path) -> list[Finding]:
             ("clauses",   "verb_klaso",  0.01, "ast_aware_reranker's verb-class "
                                                "generalization", False),
         ]
+        # #943: trees are parsed from `text` on demand by default, so the stored
+        # blob is only a requirement when stored-blob mode is asked for.
+        if os.environ.get('KLARECO_PARSE_ON_DEMAND', '1') != '0':
+            POPULATION_CONTRACTS = [c for c in POPULATION_CONTRACTS
+                                    if c[1] != 'ast_json']
         have_tables = {t[0] for t in con.execute('SHOW TABLES').fetchall()}
         for table, col, min_frac, reader, hot_path in POPULATION_CONTRACTS:
             if table not in have_tables:

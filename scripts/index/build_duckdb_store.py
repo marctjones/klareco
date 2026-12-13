@@ -41,6 +41,7 @@ Usage:
 Last Updated: 2026-12-12
 
 CHANGELOG:
+  2026-12-12: --no-blob (#943): no ast_json column; trees are parsed on demand.
   2026-12-12: --skip-ontology (the Kuzu snapshot file no longer exists).
   2026-12-12: a sentence the parser refuses no longer aborts the build hours in.
               It is recorded to logs/store_build_parse_failures.jsonl, skipped
@@ -160,7 +161,7 @@ def shred(ast: dict) -> dict:
     }
 
 
-def ensure_schema(con):
+def ensure_schema(con, with_blob: bool = True):
     con.execute("""
         CREATE TABLE IF NOT EXISTS sentences(
             sid BIGINT PRIMARY KEY, text VARCHAR,
@@ -170,14 +171,14 @@ def ensure_schema(con):
             verb_negated BOOLEAN,
             obj_radiko VARCHAR, obj_kazo VARCHAR,
             aliaj_json VARCHAR, success_rate DOUBLE,
-            ast_json VARCHAR,
+            {AST_COLUMN}
             -- PROVENANCE (#803). Without these we cannot cite a source
             -- article, cannot count INDEPENDENT documents (R14), and cannot
             -- hit R15's topic targets — there is no article, so no category.
             source_name VARCHAR, source_type VARCHAR,
             article_title VARCHAR, article_id VARCHAR,
             section VARCHAR, quality VARCHAR)
-    """)
+    """.replace('{AST_COLUMN}', 'ast_json VARCHAR,' if with_blob else ''))
     con.execute("CREATE TABLE IF NOT EXISTS ontology_nodes("
                 "label VARCHAR, node_json VARCHAR)")
     con.execute("CREATE TABLE IF NOT EXISTS ontology_edges("
@@ -243,10 +244,19 @@ def _worker(payload):
         # if there are more than MAX_PARSE_FAILURES.
         return {'sid': sid, 'error': f'{type(exc).__name__}: {exc}'[:300],
                 'chars': len(text), 'head': text[:120]}
+    # Read from the environment, not a module global: macOS starts pool workers
+    # with `spawn`, which re-imports this module and would reset a global to
+    # its default.
+    if _os.environ.get('KLARECO_BUILD_NO_BLOB') == '1':
+        return {'sid': sid, 'text': text, **shredded, **prov}
     ast_json = json.dumps(compact_ast(ast), ensure_ascii=False)
     return {'sid': sid, 'text': text, 'ast_json': ast_json,
             **shredded, **prov}
 
+
+# #943: set by --no-blob; used by the writer in the main process. Pool workers
+# read KLARECO_BUILD_NO_BLOB instead (spawn re-imports this module).
+_NO_BLOB = False
 
 _REJECTED: Counter = Counter()
 
@@ -320,6 +330,10 @@ def main() -> int:
     ap.add_argument('--workers', type=int, default=10,
                     help='parse-pool workers (box has 16 cores; leave '
                          'headroom for the writer + competing load)')
+    ap.add_argument('--no-blob', action='store_true',
+                    help='do not store parse trees: no ast_json column (#943). '
+                         'Trees are parsed from `text` on demand; the shredded '
+                         'filter columns are still computed from the parse.')
     ap.add_argument('--skip-ontology', action='store_true',
                     help='do not load the (now missing) Kuzu ontology snapshot; '
                          'the #807 wrapper carries the live ontology across in '
@@ -335,7 +349,10 @@ def main() -> int:
     # (the exact footgun we hit with Kuzu's 80%-of-RAM default).
     con.execute("PRAGMA memory_limit='4GB'")
     con.execute("PRAGMA threads=4")
-    ensure_schema(con)
+    global _NO_BLOB
+    _NO_BLOB = args.no_blob
+    _os.environ['KLARECO_BUILD_NO_BLOB'] = '1' if args.no_blob else '0'
+    ensure_schema(con, with_blob=not args.no_blob)
     if args.skip_ontology:
         log.warning('--skip-ontology: ontology tables left EMPTY; the caller '
                     'must copy them in (finalize_reparsed_store --copy-ontology)')
@@ -387,7 +404,7 @@ def main() -> int:
             "subj_vortspeco, subj_propranoma_kat, subj_kazo, verb_radiko, "
             "verb_tempo, verb_negated, obj_radiko, obj_kazo, aliaj_json, "
             "success_rate, "
-            "ast_json, "
+            + ("" if _NO_BLOB else "ast_json, ") +
             "source_name, source_type, article_title, article_id, "
             "section, quality FROM df")
 

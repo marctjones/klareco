@@ -51,7 +51,13 @@ Outputs:
     --output-jsonl: per-question per-reranker detail
     --output-csv:   wide-format CSV (one row per question, one column per reranker)
 
-Last Updated: 2026-05-20
+Last Updated: 2026-12-13
+
+CHANGELOG:
+    2026-12-13: G_ast_aware/H_hybrid read the production stage's column list
+        and fail loudly. Before this, their SELECT named two columns that had
+        moved to `clauses` (#836); the error was swallowed and G returned BM25
+        order on every question (G == A on 500/500 of rebaseline_500).
 Author: Claude Code (with Marc Jones)
 """
 from __future__ import annotations
@@ -78,6 +84,8 @@ from klareco.orchestrator.stages.extract_generate import ExtractAndGenerateStage
 from klareco.orchestrator.stages.format_output import FormatOutputStage
 from klareco.rag.extractive_answering import ExtractiveAnswerGenerator
 from klareco.eval.answer_scoring import contains_gold, token_f1
+from klareco.orchestrator.stages.ast_aware_rerank import (
+    _COLS_CORE as _PROD_COLS_CORE, _COLS_STAGE2 as _PROD_COLS_STAGE2)
 
 
 # =============================================================================
@@ -409,13 +417,18 @@ class ASTAwareRanker(Reranker):
     Implements the framework from #741. Stage 1: uses only existing
     `sentences` columns + on-the-fly aliaj_json parsing for type flags."""
     name = 'G_ast_aware'
-    requires = ['clauses.verb_klaso', 'clauses.verb_negated']
 
-    _COLS_CORE = ('sid', 'text', 'subj_radiko', 'subj_vortspeco',
-                  'subj_propranoma_kat', 'subj_kazo',
-                  'verb_radiko', 'verb_tempo', 'verb_klaso', 'verb_negated',
-                  'obj_radiko', 'obj_kazo', 'aliaj_json')
-    _COLS_STAGE2 = ('aliaj_has_loko', 'aliaj_has_jaro', 'aliaj_has_kvant')
+    # 2026-12-13: the column list is IMPORTED from the production stage, not
+    # copied. The copy here still SELECTed `verb_klaso`/`verb_negated` from
+    # `sentences` (they moved to `clauses` in #836); the query raised on every
+    # question and the except below returned BM25 order, so every G_ast_aware
+    # number since #836 was a BM25 number and H_hybrid's "AST bonus" was BM25
+    # again. #895 fixed the production copy; this one was never fixed.
+    _COLS_CORE = _PROD_COLS_CORE
+    _COLS_STAGE2 = _PROD_COLS_STAGE2
+    # `requires` names exactly what the SELECT reads, so `available()` checks
+    # the real query instead of a neighbouring table.
+    requires = [f'sentences.{c}' for c in _PROD_COLS_CORE]
 
     @property
     def _COLS(self) -> tuple[str, ...]:
@@ -455,16 +468,13 @@ class ASTAwareRanker(Reranker):
         sids = [int(p.sentence_id) for p in candidates]
         placeholders = ','.join('?' for _ in sids)
         col_list = ', '.join(self._COLS)
-        try:
-            rows = conn.execute(
-                f"SELECT {col_list} FROM sentences "
-                f"WHERE sid IN ({placeholders})",
-                sids,
-            ).fetchall()
-        except Exception as e:
-            return RerankerResult(name=self.name,
-                                  ranked=list(candidates[:top_k]),
-                                  metadata={'error': str(e)[:80]})
+        # No try/except: a schema error must stop the bench, not silently
+        # turn this reranker into BM25 (CLAUDE.md: silent degradation is a bug).
+        rows = conn.execute(
+            f"SELECT {col_list} FROM sentences "
+            f"WHERE sid IN ({placeholders})",
+            sids,
+        ).fetchall()
         row_by_sid = {int(r[0]): dict(zip(self._COLS, r)) for r in rows}
         # Build the candidate dicts the scorer expects.
         bm25_scores = {int(p.sentence_id): float(p.score) for p in candidates}
@@ -514,7 +524,7 @@ class HybridReranker(Reranker):
     them without letting either dominate.
     """
     name = 'H_hybrid'
-    requires = ['clauses.verb_klaso', 'clauses.verb_negated']
+    requires = ASTAwareRanker.requires
 
     _COLS = ASTAwareRanker._COLS_CORE
     _COLS_STAGE2 = ASTAwareRanker._COLS_STAGE2

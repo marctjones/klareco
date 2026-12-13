@@ -34,7 +34,7 @@ from klareco.rag.ast_aware_reranker import ASTAwareScorer
 logger = logging.getLogger(__name__)
 
 
-# Mirrors `ASTAwareRanker._COLS_*` in scripts/eval/multi_reranker_bench.py
+# IMPORTED by `ASTAwareRanker` in scripts/eval/multi_reranker_bench.py (single source)
 # NOTE (#895): verb_klaso and verb_negated are NOT columns on `sentences` — they
 # were in this SELECT and raised BinderException on EVERY question, silently
 # swallowed (the reranker fell back to prior order, contributing nothing). The

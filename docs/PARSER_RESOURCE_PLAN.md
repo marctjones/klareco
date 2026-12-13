@@ -88,8 +88,15 @@ Each step is one ledger row. Each states its number, and the paired QA run
   *Status 2026-12-13:* R1a (export projection, convention-adjusted Prago LAS
   1951/2712 = 71.94%, native unchanged at 1917) is done. R1b (frame fields
   `leksika_verbo` / `infinitivo`, consumers behind `KLARECO_LEXICAL_VERB`) is
-  built and default-off, awaiting its paired QA run; 119/500 `rebaseline_500`
-  questions have a functional frame verb in the question or gold sentence.
+  built and stays default-off: its paired QA run moved **nothing** (flag-on
+  rows byte-identical to flag-off, n=500; ledger row 2026-12-13). That is a
+  wiring result, not a verdict on the idea — every consumer it was wired into
+  was dead, demoted or unreached (the bench's G_ast_aware had silently been
+  BM25 since #836; fixed in the same change). 64/500 questions change frame
+  verb. Before R1b is retried: wire it into a consumer that is on by default
+  (for example the extractor, which reads the legacy frame), and stop tagging
+  participial nouns (*fondinto*, "founder") and mis-segmented names as
+  `leksika_verbo`.
   Record modal + infinitive and `esti` + participle as one chain with a
   functional head and a lexical head. The QA frame's `verbo` becomes the
   lexical verb (`fari` in `povas fari`). The CoNLL-U exporter projects the

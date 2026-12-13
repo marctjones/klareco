@@ -5100,8 +5100,46 @@ def _parse_cached(text: str, _structural_candidates: bool = False):
 
     from .syntax_rules import refine_dependencies
     sentence_ast["attachment_trace"] = refine_dependencies(sentence_ast["vortoj"])
+    _record_verb_chain(sentence_ast)
     from .syntax_graph import project
     return project(sentence_ast, original_text, normalized_text)
+
+
+def _record_verb_chain(sentence_ast: dict) -> None:
+    """Name the lexical verb when the frame's `verbo` is only the finite one (R1).
+
+    The legacy frame takes the FIRST main-clause verb as `verbo`, so
+
+        La libro estis verkita de Zamenhof.   -> verbo = est   (auxiliary)
+        Zamenhof povis krei novan lingvon.    -> verbo = pov   (krei is in no slot)
+
+    `verbo` stays as it is: it carries tense and negation, the deparser reads
+    it, and `Kio estas X?` is recognised by it. Two ADDITIVE fields record what
+    the dependency tree already decided, so consumers can opt in:
+
+      leksika_verbo — the participle that `verbo` is `aux` of. The tree makes
+                      the participle the predicate (a periphrastic verb form,
+                      marked by -ant-/-int-/-ont-/-at-/-it-/-ot-); no list.
+      infinitivo    — the infinitive complement (`xcomp`) of `verbo`. Recorded,
+                      not promoted: `ĉesi fumi` and `voli lerni` show the
+                      infinitive is not always the lexical predicate.
+
+    Both are shared references to `vortoj` tokens, as `verbo` is.
+    """
+    verb = sentence_ast.get("verbo")
+    if not isinstance(verb, dict) or verb.get("id") is None:
+        return
+    tokens = [w for w in sentence_ast.get("vortoj", []) if isinstance(w, dict)]
+    by_id = {w.get("id"): w for w in tokens}
+    if verb.get("rolo") == "aux":
+        head = by_id.get(verb.get("kapo"))
+        if isinstance(head, dict) and head.get("participo_voĉo"):
+            sentence_ast["leksika_verbo"] = head
+    for w in tokens:
+        if (w.get("kapo") == verb["id"] and w.get("rolo") == "xcomp"
+                and w.get("modo") == "infinitivo"):
+            sentence_ast["infinitivo"] = w
+            break
 
 
 parse.cache_clear = _parse_cached.cache_clear

@@ -45,6 +45,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
 
+from klareco.frame_verb import lexical_verb
+
 
 class Shape(Enum):
     """Concrete question shapes the AST retriever can route on."""
@@ -201,8 +203,10 @@ def classify(question_text: str, question_ast: dict) -> QuestionShape:
     quoted_work = qm.group(1).strip() if qm else None
 
     # Extract verb radiko if available
-    verb_radiko = (question_ast.get('verbo') or {}).get('radiko') if question_ast else None
-    verb_pv = (question_ast.get('verbo') or {}).get('plena_vorto') if question_ast else None
+    # R1: the content verb when KLARECO_LEXICAL_VERB=1, else `verbo` as before.
+    _verb = lexical_verb(question_ast) or {}
+    verb_radiko = _verb.get('radiko') if question_ast else None
+    verb_pv = _verb.get('plena_vorto') if question_ast else None
     anchor = _extract_anchor_from_ast(question_ast) if question_ast else None
     if anchor is None:
         anchor = _extract_anchor_from_text(q)

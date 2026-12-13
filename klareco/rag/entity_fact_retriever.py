@@ -38,6 +38,7 @@ from typing import Optional
 
 import duckdb
 
+from klareco.frame_verb import lexical_verb_radiko
 from klareco.rag.ast_aware_reranker import detect_question_type
 
 logger = logging.getLogger(__name__)
@@ -113,7 +114,7 @@ class EntityFactRetriever:
             return []
 
         qtype = detect_question_type(question_ast)
-        q_verb = (question_ast.get('verbo') or {}).get('radiko')
+        q_verb = lexical_verb_radiko(question_ast)   # R1: content verb when opted in
         q_verb_l = q_verb.lower() if q_verb else None
 
         # Identify (entity, slot) pair from the question's structure.

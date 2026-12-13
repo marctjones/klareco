@@ -31,6 +31,7 @@ from whoosh.index import open_dir
 from whoosh.qparser import OrGroup, QueryParser
 
 from klareco.ast_storage import expand_ast, is_compact_ast
+from klareco.frame_verb import infinitive_complement
 from klareco.parser import parse
 from klareco.rag.query_expansion import build_expanded_query, question_anchors
 
@@ -168,6 +169,11 @@ class DuckDBRetriever:
         for key in ('subjekto', 'verbo', 'objekto'):
             if question_ast.get(key):
                 walk(question_ast[key])
+        # R1: `Kiu povas SOLVI ...?` -- the infinitive is in no frame slot, so its
+        # content term never reached the query. Opt-in (KLARECO_LEXICAL_VERB=1).
+        inf = infinitive_complement(question_ast)
+        if inf is not None:
+            walk(inf)
         for a in question_ast.get('aliaj') or []:
             walk(a)
         return ' '.join(words)

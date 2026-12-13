@@ -51,6 +51,8 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Optional
 
+from klareco.frame_verb import lexical_verb_enabled, lexical_verb_radiko
+
 
 # ---------------------------------------------------------------------------
 # Question type detection
@@ -419,7 +421,8 @@ def _q_radiko(question_ast: dict, role: str) -> Optional[str]:
     if not isinstance(n, dict):
         return None
     if role == 'verbo':
-        return n.get('radiko')
+        # R1: the content verb (`fond` in `estis fondita`) when opted in.
+        return lexical_verb_radiko(question_ast)
     kerno = n.get('kerno') if n.get('tipo') == 'vortgrupo' else n
     if isinstance(kerno, dict):
         return kerno.get('radiko')
@@ -679,6 +682,12 @@ class ASTAwareScorer:
         c_radiko = c.get('verb_radiko')
         if c_radiko and c_radiko == q_verb_radiko:
             return 1.0
+        # R1: the shredded verb_radiko column holds the store-build frame's first
+        # verb (`est` for every passive). With a content-verb question, also
+        # compare against the candidate's own fresh parse (#943) so the two sides
+        # name the same verb.
+        if lexical_verb_enabled() and lexical_verb_radiko(c.get('ast')) == q_verb_radiko:
+            return 1.0
         if self._cached_q_klaso and c.get('verb_klaso') == self._cached_q_klaso:
             return 0.6
         return 0.0
@@ -795,7 +804,7 @@ class ASTAwareScorer:
                 anchors.add(m.group(0))
 
         # 2. Content verb radiko
-        v = (question_ast.get('verbo') or {}).get('radiko')
+        v = lexical_verb_radiko(question_ast)
         if v and isinstance(v, str):
             v = v.lower()
             if v not in self._GENERIC_VERB_RADIKOJ and len(v) >= 3:

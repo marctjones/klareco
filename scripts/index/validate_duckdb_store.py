@@ -46,7 +46,12 @@ Outputs:
     Stdout summary tables + first 5 failure examples per check.
     Optional --output JSONL with per-failure detail.
 
-Last Updated: 2026-05-20
+Last Updated: 2026-12-12
+
+# CHANGELOG:
+# 2026-12-12: expand compact (v2) blobs before checking; allow nested frazo in
+#               subjekto/objekto; return exit 1 when any check exceeds
+#               --max-fail-rate (it always exited 0, so it could not gate).
 Author: Claude Code (with Marc Jones)
 """
 from __future__ import annotations
@@ -63,6 +68,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 
 import duckdb
+
+from klareco.ast_storage import expand_ast, is_compact_ast
 
 
 _EXPECTED_FRAZO_KEYS = {'tipo', 'subjekto', 'verbo', 'objekto', 'aliaj'}
@@ -95,7 +102,8 @@ def check_structure(ast: dict) -> list[str]:
     missing = _EXPECTED_FRAZO_KEYS - set(ast.keys())
     if missing:
         issues.append(f'missing top-level keys: {sorted(missing)}')
-    # Subject/object should be either None or vortgrupo
+    # Subject/object should be None, a vortgrupo/vorto, or (a ke-complement or
+    # nominalized clause) a nested frazo — the parser emits all three.
     for role in ('subjekto', 'objekto'):
         n = ast.get(role)
         if n is None:
@@ -103,7 +111,7 @@ def check_structure(ast: dict) -> list[str]:
         if not isinstance(n, dict):
             issues.append(f'{role} is not a dict')
             continue
-        if n.get('tipo') not in ('vortgrupo', 'vorto'):
+        if n.get('tipo') not in ('vortgrupo', 'vorto', 'frazo'):
             issues.append(f"{role}.tipo is {n.get('tipo')!r}")
     return issues
 
@@ -237,8 +245,13 @@ def validate_row(row: dict) -> dict:
         return result
     try:
         ast = json.loads(ast_json)
+        # The store carries compact (v2) blobs; every production reader expands
+        # them at its choke point. Validating the raw compact form reports 100%
+        # structure failures on a healthy store.
+        if is_compact_ast(ast):
+            ast = expand_ast(ast)
     except Exception as e:
-        result['issues']['unparseable_ast'] = [f'json.loads failed: {e}']
+        result['issues']['unparseable_ast'] = [f'json.loads/expand failed: {e}']
         return result
 
     for name, fn in (
@@ -262,7 +275,7 @@ def validate_row(row: dict) -> dict:
     return result
 
 
-def main() -> None:
+def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--duckdb-path', default='data/indexes/duckdb_store.db')
     ap.add_argument('--sample', type=int, default=100_000,
@@ -272,6 +285,10 @@ def main() -> None:
     ap.add_argument('--output', default=None,
                     help='Optional JSONL output of failing rows.')
     ap.add_argument('--seed', type=int, default=42)
+    ap.add_argument('--max-fail-rate', type=float, default=0.01,
+                    help='Exit 1 if any check fails on more than this fraction '
+                         'of scanned rows (default 1%%). The exit code is what '
+                         'lets a wrapper gate on this validator.')
     args = ap.parse_args()
 
     conn = duckdb.connect(args.duckdb_path, read_only=True)
@@ -393,6 +410,15 @@ def main() -> None:
         out_f.close()
         print(f'\nPer-failure detail saved to {args.output}')
 
+    worst = max(fail_counts.values(), default=0) / n_scanned if n_scanned else 0.0
+    if worst > args.max_fail_rate:
+        print(f'\nFAIL: worst check fails on {worst:.2%} of rows '
+              f'(limit {args.max_fail_rate:.2%})')
+        return 1
+    print(f'\nPASS: worst check fails on {worst:.2%} of rows '
+          f'(limit {args.max_fail_rate:.2%})')
+    return 0
+
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

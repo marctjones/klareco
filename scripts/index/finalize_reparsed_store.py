@@ -58,7 +58,11 @@ Outputs:
 Quality Checks:
     See --verify above; --copy-ontology re-verifies its own row counts.
 
-Last Updated: 2026-07-19
+Last Updated: 2026-12-12
+
+# CHANGELOG:
+# 2026-12-12: --copy-ontology also carries the legacy entity_facts table (the
+#               wrapper does not rebuild it, and preflight fails without it).
 Author: Claude Fable 5 (with Marc Jones)
 Related Issues: #807, #823, #871, #872, #713, #805
 See Also: scripts/pipeline/reparse_store_807.sh, scripts/index/build_duckdb_store.py
@@ -97,6 +101,34 @@ def copy_ontology(con) -> None:
     con.execute('CREATE INDEX IF NOT EXISTS idx_oedges_radiko '
                 'ON ontology_edges(radiko)')
     print('  ontology copied (incl. #713 hand-fix + #872 ALIASO bridge)')
+    copy_entity_facts(con)
+
+
+def copy_entity_facts(con) -> None:
+    """Carry the legacy entity_facts table across UNCHANGED.
+
+    The #807 wrapper deliberately does not rebuild entity_facts (#881 owns that
+    capability change, and it must not ride on this rebuild's number). But
+    `klareco.preflight` exits 1 when the table is absent, which would roll the
+    swap back hours into the run. Copying it keeps the before/after states
+    identical for this table: stale in both. `sid` is the absolute corpus line
+    index, so the keys still line up with the rebuilt `sentences`.
+    """
+    live_tables = {r[0] for r in con.execute(
+        "SELECT table_name FROM duckdb_tables() WHERE database_name = 'live'"
+    ).fetchall()}
+    if 'entity_facts' not in live_tables:
+        print('  entity_facts: absent from live store — nothing to carry')
+        return
+    live_n = _count(con, 'entity_facts', 'live')
+    con.execute('DROP TABLE IF EXISTS entity_facts')
+    con.execute('CREATE TABLE entity_facts AS SELECT * FROM live.entity_facts')
+    new_n = _count(con, 'entity_facts')
+    status = 'OK' if new_n == live_n else 'MISMATCH'
+    print(f'  entity_facts     live={live_n:,} -> new={new_n:,}  [{status}]'
+          f'  (legacy rows carried unchanged; #881 owns the rebuild)')
+    if new_n != live_n:
+        sys.exit(2)
 
 
 def populate_verb_klaso(con) -> None:
@@ -194,7 +226,7 @@ def verify(con) -> None:
     # not gated, so its absence is visible rather than silent.
     n_ef = _count(con, 'entity_facts') if 'entity_facts' in tables else 0
     print(f'  [INFO] entity_facts: {n_ef:,} rows '
-          f'(not rebuilt by design — #881 owns this; preflight: required=False)')
+          f'(carried from live, not rebuilt, by design — #881 owns this; preflight: required=False)')
 
     # verb_negated must exist and vary — consumers read it (entity_fact_patterns
     # guards every pattern on it; ast_aware_reranker hard-filters on it).

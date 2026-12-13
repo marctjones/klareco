@@ -204,6 +204,12 @@ def has_esperanto_grammar(text: str) -> bool:
     return n_foreign == 0 and esperanto_score(text) >= 0.6
 
 
+def _max_sentence_characters() -> int:
+    """The parser's own limit, read lazily so the two can never drift apart."""
+    from .parser import MAX_SENTENCE_CHARACTERS
+    return MAX_SENTENCE_CHARACTERS
+
+
 def assess(text: str, *, min_eo_score: float = 0.35) -> Verdict:
     """Should this sentence be in the corpus?
 
@@ -225,6 +231,17 @@ def assess(text: str, *, min_eo_score: float = 0.35) -> Verdict:
     # cleanly; markup we cannot remove is a reason to drop the row.
     if _RESIDUAL_MARKUP_RE.search(text):
         return Verdict(False, 'wiki_markup', 0.0, '')
+
+    # OVERSIZED: `parse()` refuses input over MAX_SENTENCE_CHARACTERS, and
+    # `build_duckdb_store._worker` re-raises that, so ONE such row aborts a
+    # multi-hour rebuild. In the July store the 21 such rows (17 wikipedia,
+    # 4 pmeg) are not prose at all: Lua modules, GeoJSON, parameter tables,
+    # PMEG index pages, bare lists. They are rejected here, counted by the
+    # build's quality-gate report, and never split into fake sentences. The
+    # check follows markup stripping so a long template wrapping a short
+    # sentence is still kept.
+    if len(text) > _max_sentence_characters():
+        return Verdict(False, 'oversized', 0.0, '')
 
     score = esperanto_score(text)
 

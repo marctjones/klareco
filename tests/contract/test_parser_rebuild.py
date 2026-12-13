@@ -60,8 +60,14 @@ def test_rebuild_preserves_identity_and_refreshes_all_views(mini_store, tmp_path
 
 
 def test_original_writer_cannot_silently_store_null_asts():
-    with pytest.raises(ValueError, match="sentence 42"):
-        _worker((42, "", {}))
+    # 2026-12-12: the worker used to raise, which aborted a multi-hour build on
+    # one bad row. It now RETURNS a failure record that the build loop logs,
+    # writes to logs/store_build_parse_failures.jsonl, skips in both stores, and
+    # counts toward MAX_PARSE_FAILURES (exit 3). What must stay true is the
+    # original intent: a failed row never becomes a row with a null AST.
+    row = _worker((42, "", {}))
+    assert row['sid'] == 42 and 'error' in row
+    assert 'ast_json' not in row and 'sid' in row
 
 
 def test_oversized_sources_block_before_any_candidate_rows_are_written(tmp_path):

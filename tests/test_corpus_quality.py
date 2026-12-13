@@ -121,3 +121,38 @@ class TestScore:
     def test_esperanto_scores_high_and_foreign_low(self):
         assert esperanto_score('La hundo vidis la katon.') >= 0.9
         assert esperanto_score('Les chiens sont grands.') <= 0.2
+
+
+class TestOversizedRows:
+    """A row longer than the parser's limit must be rejected by the gate, not
+    left to abort a multi-hour store rebuild (the 21 oversized July rows)."""
+
+    def test_gate_limit_is_the_parsers_limit(self):
+        from klareco.parser import MAX_SENTENCE_CHARACTERS, parse
+        sentence = 'La hundo vidis la katon en la ĝardeno. '
+        text = sentence * (MAX_SENTENCE_CHARACTERS // len(sentence) + 2)
+        assert len(text) > MAX_SENTENCE_CHARACTERS
+        verdict = assess(text)
+        assert not verdict.keep and verdict.reason == 'oversized'
+        with pytest.raises(ValueError):          # the failure the gate prevents
+            parse(text)
+
+    def test_a_row_at_the_limit_is_still_kept(self):
+        from klareco.parser import MAX_SENTENCE_CHARACTERS
+        sentence = 'La hundo vidis la katon en la ĝardeno. '
+        text = (sentence * (MAX_SENTENCE_CHARACTERS // len(sentence) + 1))
+        text = text[:MAX_SENTENCE_CHARACTERS - 1] + '.'
+        assert len(text) == MAX_SENTENCE_CHARACTERS
+        assert assess(text).keep
+
+    def test_all_21_july_rows_are_rejected_when_the_store_is_present(self):
+        duckdb = pytest.importorskip('duckdb')
+        from pathlib import Path
+        db = Path('data/indexes/duckdb_store.db')
+        if not db.exists():
+            pytest.skip('no live store')
+        con = duckdb.connect(str(db), read_only=True)
+        rows = con.execute(
+            "SELECT text FROM sentences WHERE length(text) > 10000").fetchall()
+        assert rows, 'expected the known oversized rows'
+        assert all(assess(t).reason == 'oversized' for (t,) in rows)

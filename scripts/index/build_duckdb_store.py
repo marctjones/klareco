@@ -38,7 +38,16 @@ Usage:
     python scripts/index/build_duckdb_store.py --resume
     python scripts/index/build_duckdb_store.py --limit 50000   # smoke
 
-Last Updated: 2026-05-17
+Last Updated: 2026-12-12
+
+CHANGELOG:
+  2026-12-12: --skip-ontology (the Kuzu snapshot file no longer exists).
+  2026-12-12: a sentence the parser refuses no longer aborts the build hours in.
+              It is recorded to logs/store_build_parse_failures.jsonl, skipped
+              in BOTH stores, and the run exits 3 if more than
+              MAX_PARSE_FAILURES rows failed. Oversized rows (the 21 July rows
+              over parse()'s 10,000-char limit) are now rejected up front by
+              klareco.corpus_quality.assess as 'oversized'.
 """
 from __future__ import annotations
 
@@ -227,15 +236,25 @@ def _worker(payload):
     sid, text, prov = payload
     try:
         ast = parse(text)
+        shredded = shred(ast)
     except Exception as exc:
-        raise ValueError(f'Cannot build AST for sentence {sid}: {exc}') from exc
-    shredded = shred(ast)
+        # Returned, not raised: one bad row must not kill a multi-hour build.
+        # The main loop records it, skips it in both stores, and fails the run
+        # if there are more than MAX_PARSE_FAILURES.
+        return {'sid': sid, 'error': f'{type(exc).__name__}: {exc}'[:300],
+                'chars': len(text), 'head': text[:120]}
     ast_json = json.dumps(compact_ast(ast), ensure_ascii=False)
     return {'sid': sid, 'text': text, 'ast_json': ast_json,
             **shredded, **prov}
 
 
 _REJECTED: Counter = Counter()
+
+# More failures than this means something is wrong with the parser or the
+# corpus, not with a handful of rows: the run exits non-zero.
+MAX_PARSE_FAILURES = 50
+FAILURES_PATH = Path('logs/store_build_parse_failures.jsonl')
+_FAILURES: list = []
 
 
 def _corpus_payloads(start_after: int, limit):
@@ -301,6 +320,10 @@ def main() -> int:
     ap.add_argument('--workers', type=int, default=10,
                     help='parse-pool workers (box has 16 cores; leave '
                          'headroom for the writer + competing load)')
+    ap.add_argument('--skip-ontology', action='store_true',
+                    help='do not load the (now missing) Kuzu ontology snapshot; '
+                         'the #807 wrapper carries the live ontology across in '
+                         'its copy_ontology stage instead')
     ap.add_argument('--skip-whoosh', action='store_true',
                     help='build DuckDB only; rebuild Whoosh later from DuckDB')
     args = ap.parse_args()
@@ -313,7 +336,11 @@ def main() -> int:
     con.execute("PRAGMA memory_limit='4GB'")
     con.execute("PRAGMA threads=4")
     ensure_schema(con)
-    load_ontology(con)
+    if args.skip_ontology:
+        log.warning('--skip-ontology: ontology tables left EMPTY; the caller '
+                    'must copy them in (finalize_reparsed_store --copy-ontology)')
+    else:
+        load_ontology(con)
 
     start_after = 0
     if args.resume:
@@ -388,6 +415,11 @@ def main() -> int:
         for row in pool.imap(_worker,
                              _corpus_payloads(start_after, args.limit),
                              chunksize=200):
+            if 'error' in row:
+                _FAILURES.append(row)
+                log.error("PARSE FAILURE sid=%s (%s chars): %s",
+                          row['sid'], row['chars'], row['error'])
+                continue
             if writer is not None:
                 writer.add_document(id=str(row['sid']), text=row['text'])
             batch.append(row)
@@ -421,6 +453,19 @@ def main() -> int:
     build_indexes(con)
     cnt = con.execute("SELECT count(*) FROM sentences").fetchone()[0]
     outputs = DUCK if args.skip_whoosh else f"{DUCK} + {WHOOSH_DIR}"
+
+    if _FAILURES:
+        FAILURES_PATH.parent.mkdir(exist_ok=True)
+        with open(FAILURES_PATH, 'w', encoding='utf-8') as fh:
+            for f_ in _FAILURES:
+                fh.write(json.dumps(f_, ensure_ascii=False) + '\n')
+        log.error("%d rows FAILED to parse and were skipped -> %s",
+                  len(_FAILURES), FAILURES_PATH)
+        if len(_FAILURES) > MAX_PARSE_FAILURES:
+            log.error("more than %d parse failures — failing the run",
+                      MAX_PARSE_FAILURES)
+            con.close()
+            return 3
 
     # Never drop rows silently. A quality gate whose rejections are invisible is
     # how you end up with 123,654 redirect stubs and nobody noticing (#823).

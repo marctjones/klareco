@@ -1,6 +1,237 @@
-# Deterministic parser ceiling plan
+# Parser improvement plan: the deterministic ceiling and the learned selector
 
-Status: active after the 2026-09-07 parser issue/milestone consolidation.
+Status: revised 2026-12-13. The two-track plan directly below is current. The
+sections from "Background (2026-09-07)" onward are the earlier grammar and
+resource plan; they still hold and are referenced by step.
+
+Baseline for every number here: Prago LAS 1917/2712 (70.69%), Cairo 123/149
+(82.55%), commit `ca9f74c`. Both fixtures are development-informed regression
+rulers, not held-out tests (see `DESIGN.md` "Current state").
+
+## Where the errors are (measured 2026-12-13)
+
+Produced by `python scripts/eval/parser_error_families.py`, which classifies
+every LAS error by structural cause and checks whether the gold edge was among
+the parser's enumerated candidates (generator switched on for the measurement
+only).
+
+| Error family (Prago, 792 errors) | Errors | Gold edge already a candidate |
+|---|---:|---:|
+| Other (head of an unrelated type) | 191 | 69 |
+| Label only (head right, relation wrong) | 176 | 7 |
+| Attached one level too low | 139 | 85 |
+| Attached to the wrong verb | 94 | 37 |
+| Attached one level too high | 88 | 44 |
+| Attached to a gold auxiliary instead of its head | 74 | 47 |
+| Made root | 30 | 0 |
+| **Total** | **792** | **289 (36%)** |
+
+Cairo has 26 errors, mostly too-high or too-low (13) and label-only (6).
+
+Four readings set the order of work:
+
+1. **The verb chain is the largest single family.** 74 dependents attach to
+   a modal or auxiliary rather than the verb it governs (`devi` 37, `povi` 22,
+   `bezoni` 7, `esti` 8). A further 41 gold `aux` tokens are themselves wrong
+   (12 labelled `cop`, 13 attached to the wrong verb). Together they are about
+   110 tokens, roughly 4 points of Prago LAS. Most of it is the convention
+   conflict recorded on 2026-12-12: Prago treats modals as `aux`, Cairo does
+   not. It is not a parsing failure and cannot be fixed against both rulers
+   at once.
+2. **Label-only errors are mostly the ruler, not the parser.** The biggest
+   confusion, gold `nmod` → our `obl` (26), sits on verb-headed PPs, which
+   the Prago gold itself labels `nmod` 79 times and `obl` 73 times (ledger
+   2026-12-13, `relative-pronoun-after-preposition-v1`). Smaller ones are
+   decidable from morphology: `advcl`→`acl` (12), `conj`→`nmod` (11),
+   `appos`→`nmod` (8).
+3. **289 errors are selection problems.** The right edge was generated and the
+   parser picked another. That is the ceiling for any selector, rule-based or
+   learned: +10.7 points of Prago LAS if every one were fixed. Every
+   deterministic selector tried so far regressed or was noise (local
+   heuristics −14 to −47 edges, global decoder −27 to +2; ledger 2026-09-06/07).
+4. **503 errors are generation problems.** The gold edge was never an option,
+   so no selector can fix them. They need rules or a convention decision.
+
+**What reaches answers.** The QA path reads the legacy frame (`subjekto`,
+`verbo`, `objekto`, `aliaj`, `priskriboj`): `unified_extractor.py` alone reads
+it about 100 times, and `question_classifier.py` reads the question's frame.
+Rerankers I and J read the `clauses` and `dependency_arcs` tables, which are
+frozen at store-build time until #807. So subject, object and verb-chain fixes
+reach answers now. `nmod` and `conj` fixes mostly do not, until a consumer
+reads the syntax graph.
+
+## Track 0: rulers (a prerequisite for both tracks)
+
+- **U1. Paired QA is now a parser gate.** Since #943, retrieval parses its top-k
+  candidates fresh, so a parser change reaches answers without a store rebuild.
+  The paired `multi_reranker_bench.py` run on `rebaseline_500` takes about
+  8–11 minutes per arm (2026-12-13). Limit: first-stage filtering still reads
+  shredded columns from the old parse until #807.
+- **U2. The reviewed gold stratum (#920) is the critical path for any model.**
+  It stands at 0/200. Split it document-disjoint into 100 dev and 100 locked
+  test sentences. Reviewers must be Esperanto-competent outsiders working from
+  English-glossed packets (`scripts/eval/build_parser_pilot.py` and the trial
+  packet builder exist); the owner cannot review Esperanto.
+- **U3. There is no training split.** `data/external/ud_esperanto_*` hold only
+  test files (verified 2026-12-13). Any learned component trains on non-gold
+  data (see "Training data" below). Prago and Cairo are never training data.
+
+## Track R: rule work (do first)
+
+Each step is one ledger row. Each states its number, and the paired QA run
+(U1) is required wherever the frame changes.
+
+- **R1. Represent the verb chain explicitly; project conventions only at export.**
+  Record modal + infinitive and `esti` + participle as one chain with a
+  functional head and a lexical head. The QA frame's `verbo` becomes the
+  lexical verb (`fari` in `povas fari`). The CoNLL-U exporter projects the
+  chain to each treebank's declared convention.
+  - **Report two numbers.** Strict LAS under one frozen convention, and
+    convention-adjusted LAS, the same split UPOS already reports
+    (strict 82.80% / scheme-adjusted 95.09%). The headline stays strict.
+  - **Targets.** The ~110 verb-chain tokens, `nsubj` (53 errors, 20 of them
+    attached to an auxiliary), and paired QA answer accuracy.
+  - **Risk.** Convention-adjusted numbers are softer. The QA number is the
+    one that counts.
+- **R2. An infinitive governs the accusative that follows it.**
+  - Example: `akceptis la taskon lerni … lingvon`, where `lingvon` is the
+    object of `lerni`, not of `akceptis`.
+  - Targets: `obj` attached to the wrong verb (21) or one level too high
+    (13). Morphology backs the rule (accusative case, infinitive `-i`).
+  - Numbers: `obj` LAS (62 errors) and paired QA.
+- **R3. Interrogatives must not fill the question's object slot.**
+  - In the 2026-12-13 benchmark, questions such as `Kion signifas GPU?` used
+    `kio` as the query object to verify facts against. That filter then
+    removed everything and fell back silently.
+  - Read `kazo` off the correlative, per CLAUDE.md rule 5.
+  - Numbers: paired QA answer accuracy, and the count of
+    "Object verification removed all facts" fallbacks per run.
+- **R4. The relative-pronoun siblings of `c68f203`.**
+  - Open cases: `en kiu domo li loĝas`, `en kiu ŝia familio loĝis`,
+    `kies libron mi legis`. In each, the subject slot is corrupted.
+  - Few fixture tokens, but the errors are in the frame that QA reads.
+- **R5. Labels that morphology decides.**
+  - An adverbial participle (`-ante`, `-inte`, `-onte`, passive `-ate`,
+    `-ite`, `-ote`) heading a clause is
+    `advcl`, not `acl`.
+  - Leave the gold-inconsistent `nmod`/`obl` on verb heads alone: a
+    preposition-only rule tops out at 67% against a 50% coin flip.
+
+**Stopping rule.** Stop working on a family when its remaining errors are
+mostly "gold edge already a candidate" and no grammatical signal separates the
+options. That is the hand-off to Track M. The earlier P2 rule ("stop adding
+rules when candidate recall is high but deterministic selection cannot improve
+held-out LAS") is the same rule stated for clauses.
+
+**Expected yield (honest).** R1 should move convention-adjusted LAS by a few
+points and change the QA frame, while strict LAS moves little by design.
+R2, R4 and R5 together: roughly +0.5 to +1.5 strict LAS. R3 is a QA fix
+rather than a parser fix.
+
+## Track M: a learned attachment selector (design)
+
+### What the rules provably lack
+
+Esperanto morphology fixes case, number, agreement, part of speech and clause
+markers. It does not encode which head a prepositional phrase, adverb or
+conjunct belongs to. Take `La viro vidis la virinon kun la teleskopo` ("The
+man saw the woman with the telescope"): every grammatical cue is identical
+under both readings. What decides it is lexical association and plausibility,
+meaning which words go with which. Grammar does not carry that information.
+The measured form of this claim is the 289 selection errors above, together
+with the record that every deterministic selector regressed on them. That is
+the residue Track M targets, and nothing else.
+
+### Constraints (from the orchestration contract)
+
+1. **It ranks; it never generates.** It scores only options the rules already
+   produced: attachment OR-nodes left open (`fonto=None`, status
+   `ambiguous_pp`) and bounded structural candidates. Case, agreement, clause
+   boundaries and acyclicity filter the options before scoring. It cannot add
+   or delete an edge.
+2. **It is decomposable.** The rule choice is kept. The model writes its own
+   choice, `fonto='modelo'` and a score, and the deterministic tree is always
+   computed, so every comparison is one switch away.
+3. **It is default-off and fails loudly.** An env flag switches it on. Weights
+   live under `models/`. Any pretrained base model loads by local path from
+   `$AI_MODELS_DIR`. A missing artifact raises an error.
+4. **One interface.**
+   `AttachmentSelector.score(sentence_ast, decision) -> {option_id: score}`.
+   `RuleSelector` is today's behaviour exactly; a contract test proves its
+   trees are identical to the current parser's.
+5. **It has a latency budget.** Retrieval parses its top-k on every query, at
+   about 1 ms per sentence today. A budget of about +3 ms p50 per sentence on
+   CPU favours M1 below. M2 would need batching, or to run only offline.
+
+### The model ladder (stop at the first rung that does not move the number)
+
+- **M0. Count-based association, with no training.**
+  - Hindle–Rooth-style head–preposition–noun counts from the 4.6M-sentence
+    corpus, taken only from unambiguous configurations.
+  - Requires R1 first: the 2026-12-12 spike found the target verb itself
+    wrong in 45 of the 52 PP errors that were not noun/verb swaps.
+  - Ceiling: about 24 Prago tokens for the noun-vs-verb PP decision alone.
+- **M1. A feature-based ranker.**
+  - Log-linear or gradient-boosted trees: CPU-only, small, with inspectable
+    weights.
+  - Features are what the rules already compute (distance, case, POS,
+    clause membership, valency from voko-akrido and Apertium), plus M0
+    counts.
+- **M2. A multilingual encoder arc scorer.**
+  - A biaffine head scorer over a pretrained multilingual encoder, still
+    constrained to rule candidates.
+  - XLM-R's CC-100 pretraining data lists Esperanto; verify this before
+    relying on it.
+  - Training needs a GPU (Modal is already set up); CPU inference cost must
+    be measured.
+- **Comparator, not a pipeline component.** Run an off-the-shelf parser
+  (UDPipe 2, Trankit or Stanza multilingual, zero-shot; see
+  `docs/PARSER_COMPARATOR_MATRIX.md`) on the same fixtures. It answers two
+  questions: what a rules-free model scores, and how much the rules add.
+
+### Training data (the hard part)
+
+- **S1. Silver from unambiguous corpus contexts.** Never harvest parser output
+  for decisions that are actually ambiguous.
+- **S2. Other languages' UD treebanks.** For M2 only.
+- **S3. Agreement silver.** Edges where Klareco and the comparator agree.
+- **Gold is for evaluation only.** Model selection uses the #920 dev split;
+  the #920 test split stays locked.
+- **Known bias.** S1 and S3 over-represent easy cases, so a model trained on
+  them learns what the rules already get right. Report accuracy separately
+  on the decisions that are actually open.
+
+### Merge gates (all must pass; otherwise the result is a research finding)
+
+- **G1.** At least +0.5 LAS against `RuleSelector` on the #920 locked test,
+  with a paired bootstrap CI that excludes 0. This is the P0 threshold below.
+- **G2.** No drop below the floors in `tests/test_parser_ud_accuracy.py`.
+- **G3.** Paired `rebaseline_500` answer accuracy not worse, by CI. This is
+  the only number that shows the change reaches users.
+- **G4.** Within the latency budget, `pytest -m contract` green, and
+  attribution present on every model decision.
+- **The residue measure.** Every run records how many decisions the model
+  flipped and its accuracy on those flips.
+
+**Expected yield (honest).** The upper bound is the 289 selection errors
+(+10.7 Prago). Nothing yet says how much a model recovers: every selector so
+far failed, and the training data is silver.
+
+## Sequencing
+
+1. **Now (milestone 38):** R1 → R2 → R3 → R4 → R5, one ledger row each.
+2. **In parallel (owner action):** recruit outside reviewers for #920. Without
+   them no rung of Track M can pass G1.
+3. **Research spikes (merge-gate exempt; they produce a decision):** the
+   comparator parser on the fixtures, then M0 and M1 measured on Prago,
+   Cairo and paired QA (milestone 39).
+4. **A shipped selector (milestone 31, dual-track slots):** only after G1 can
+   be measured. M2 only if M1 moved the number and what remains is shown to
+   be lexical.
+
+---
+
+## Background (2026-09-07)
 
 The current parser is not yet selecting reliably among a rich deterministic
 candidate set. After bounded structural, relation, and nominative-subject

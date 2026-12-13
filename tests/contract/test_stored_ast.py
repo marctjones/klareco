@@ -30,3 +30,79 @@ def test_corrupt_stored_ast_does_not_become_empty_evidence(mini_store, tmp_path,
         retriever.con.close()
         if retriever._cached_searcher is not None:
             retriever._cached_searcher.close()
+
+
+# --- #943: parse-on-demand mode -------------------------------------------
+
+def _close(retriever):
+    retriever.con.close()
+    if retriever._cached_searcher is not None:
+        retriever._cached_searcher.close()
+
+
+def test_parse_on_demand_is_off_by_default(mini_store, monkeypatch):
+    monkeypatch.delenv('KLARECO_PARSE_ON_DEMAND', raising=False)
+    original, whoosh = mini_store
+    retriever = DuckDBRetriever(whoosh, original)
+    try:
+        assert retriever.parse_on_demand is False
+    finally:
+        _close(retriever)
+
+
+def test_env_switch_enables_parse_on_demand(mini_store, monkeypatch):
+    monkeypatch.setenv('KLARECO_PARSE_ON_DEMAND', '1')
+    original, whoosh = mini_store
+    retriever = DuckDBRetriever(whoosh, original)
+    try:
+        assert retriever.parse_on_demand is True
+    finally:
+        _close(retriever)
+
+
+def test_parse_on_demand_ignores_corrupt_blobs_and_parses_the_text(mini_store, tmp_path):
+    """The stored tree is never read, so a corrupt blob cannot affect the result;
+    the AST is exactly what the current parser makes of the stored text."""
+    original, whoosh = mini_store
+    target = tmp_path / 'corrupt_blobs.db'
+    shutil.copy2(original, target)
+    with duckdb.connect(str(target)) as con:
+        con.execute("UPDATE sentences SET ast_json = '{broken json'")
+    retriever = DuckDBRetriever(whoosh, target, parse_on_demand=True)
+    try:
+        rows = retriever.retrieve_with_ast_roles(parse('Kiu kreis Esperanton?'), top_k=3)
+        assert rows
+        assert all(r['ast'] == parse(r['text']) for r in rows)
+    finally:
+        _close(retriever)
+
+
+def test_parse_on_demand_works_without_the_blob_column(mini_store, tmp_path):
+    """A store built without ast_json can still be served in this mode."""
+    original, whoosh = mini_store
+    target = tmp_path / 'no_blob_column.db'
+    shutil.copy2(original, target)
+    with duckdb.connect(str(target)) as con:
+        con.execute('ALTER TABLE sentences DROP COLUMN ast_json')
+    retriever = DuckDBRetriever(whoosh, target, parse_on_demand=True)
+    try:
+        rows = retriever.retrieve_with_ast_roles(parse('Kiu kreis Esperanton?'), top_k=3)
+        assert rows and all(r['ast'] == parse(r['text']) for r in rows)
+    finally:
+        _close(retriever)
+
+
+def test_parse_on_demand_matches_stored_trees_on_a_fresh_store(mini_store):
+    """On a store built by the current parser the two modes agree exactly."""
+    original, whoosh = mini_store
+    q = parse('Kiu kreis Esperanton?')
+    stored = DuckDBRetriever(whoosh, original, parse_on_demand=False)
+    live = DuckDBRetriever(whoosh, original, parse_on_demand=True)
+    try:
+        a = stored.retrieve_with_ast_roles(q, top_k=3)
+        b = live.retrieve_with_ast_roles(q, top_k=3)
+        assert [r['id'] for r in a] == [r['id'] for r in b]
+        assert [r['ast'] for r in a] == [r['ast'] for r in b]
+    finally:
+        _close(stored)
+        _close(live)

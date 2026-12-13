@@ -88,6 +88,7 @@ def build_default_pipeline(
     # Kuzu retired 2026-05; DuckDB store (shredded cols + ast_json blob)
     # is the backend. kuzu_db_path kept only as an ignored alias so
     # older callers don't break during the migration.
+    # parse_on_demand=None -> KLARECO_PARSE_ON_DEMAND env (default off, #943).
     retriever = DuckDBRetriever(
         whoosh_index_dir=whoosh_index_dir,
         duckdb_path=duckdb_path,

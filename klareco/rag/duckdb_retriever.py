@@ -31,6 +31,7 @@ from whoosh.index import open_dir
 from whoosh.qparser import OrGroup, QueryParser
 
 from klareco.ast_storage import expand_ast, is_compact_ast
+from klareco.parser import parse
 from klareco.rag.query_expansion import build_expanded_query, question_anchors
 
 logger = logging.getLogger(__name__)
@@ -70,7 +71,20 @@ def _kerno(node) -> dict:
 
 
 class DuckDBRetriever:
-    def __init__(self, whoosh_index_dir: Path, duckdb_path: Path):
+    def __init__(self, whoosh_index_dir: Path, duckdb_path: Path,
+                 parse_on_demand: Optional[bool] = None):
+        """
+        parse_on_demand (#943): build each top-k candidate's AST by parsing its
+        `text` with the CURRENT parser instead of decoding the stored `ast_json`.
+        Default OFF (None -> env KLARECO_PARSE_ON_DEMAND, '1' enables) until the
+        paired benchmark in #943 carries a number. In this mode the blob column
+        is never read, so the stored tree can be stale, old-format, or absent
+        from the SELECT entirely. Measured 2026-12-12: ~0.8-1.1 ms/sentence, so
+        ~+25 ms/question at k=100 against reading the stored blob.
+        """
+        if parse_on_demand is None:
+            parse_on_demand = os.environ.get('KLARECO_PARSE_ON_DEMAND', '0') == '1'
+        self.parse_on_demand = bool(parse_on_demand)
         self.whoosh_index_dir = Path(whoosh_index_dir)
         self.duckdb_path = Path(duckdb_path)
         logger.info("Loading Whoosh index from %s", whoosh_index_dir)
@@ -328,24 +342,34 @@ class DuckDBRetriever:
         if top_ids:
             ph = ','.join('?' * len(top_ids))
             try:
-                for sid, text, aj in self.con.execute(
-                        f"SELECT sid, text, ast_json FROM sentences "
+                # On-demand mode never touches the blob column (#943).
+                cols = 'sid, text' if self.parse_on_demand else 'sid, text, ast_json'
+                for row in self.con.execute(
+                        f"SELECT {cols} FROM sentences "
                         f"WHERE sid IN ({ph})", top_ids).fetchall():
-                    heavy[sid] = (text, aj)
+                    heavy[row[0]] = (row[1], None if self.parse_on_demand else row[2])
             except _RECOVERABLE_DB_ERRORS as e:
                 logger.warning(f"Top-k heavy fetch failed ({e}); per-sid fallback")
                 for sid in top_ids:
                     try:
+                        cols = 'sid, text' if self.parse_on_demand else 'sid, text, ast_json'
                         r = self.con.execute(
-                            "SELECT sid, text, ast_json FROM sentences "
+                            f"SELECT {cols} FROM sentences "
                             "WHERE sid = ?", [sid]).fetchone()
                         if r:
-                            heavy[r[0]] = (r[1], r[2])
+                            heavy[r[0]] = (r[1], None if self.parse_on_demand else r[2])
                     except _RECOVERABLE_DB_ERRORS:
                         continue
         for r in top:
             text, aj = heavy.get(int(r['id']), (None, None))
             r['text'] = text
+            if self.parse_on_demand:
+                if not text:
+                    raise ValueError(f"Sentence {r['id']} has no stored text to parse")
+                # Fail loudly: a sentence the parser refuses is a stage failure,
+                # not an unanswerable question (same rule as a corrupt stored AST).
+                r['ast'] = parse(text)
+                continue
             if aj is None:
                 raise ValueError(f"Sentence {r['id']} has no stored AST")
             ast = json.loads(aj)

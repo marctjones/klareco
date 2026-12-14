@@ -9,40 +9,6 @@ from __future__ import annotations
 from typing import Dict, Optional
 
 
-def kiu_head_noun(ast: Dict) -> Optional[Dict]:
-    """The noun a main-clause *kiu* asks about, or None for a bare *kiu*.
-
-    Two shapes, both read off the dependency tree (syntax v1/v2):
-
-    - *kiu* as a determiner: `En kiu jaro …?`, `Kiu lando gastigis …?`
-      (``kiu`` has rolo ``det`` and its head is a noun);
-    - *kiu* as the subject of a copula whose predicate is a noun:
-      `Kiu estas la ĉefurbo de Litovio?` ("Which is the capital…?").
-
-    Either way the question asks for an N, not for "who". A bare *kiu*
-    (`Kiu fondis Esperanton?`) returns None.
-    """
-    if not ast or ast.get('syntax', {}).get('version') not in (1, 2):
-        return None
-    from klareco.syntax_graph import main_clause_tokens
-    toks = {w.get('id'): w for w in ast.get('vortoj', [])}
-    kiu = next((w for w in main_clause_tokens(ast)
-                if w.get('vortspeco') == 'korelativo'
-                and (w.get('radiko') or '').lower() == 'kiu'), None)
-    if kiu is None:
-        return None
-    head = toks.get(kiu.get('kapo'))
-    if not head or head.get('vortspeco') != 'substantivo':
-        return None
-    if kiu.get('rolo') == 'det':
-        return head
-    if kiu.get('rolo') == 'nsubj' and any(
-            w.get('rolo') == 'cop' and w.get('kapo') == head.get('id')
-            for w in toks.values()):
-        return head
-    return None
-
-
 def get_ast_object_root(ast: Dict) -> Optional[str]:
     """
     Extract object root from AST.

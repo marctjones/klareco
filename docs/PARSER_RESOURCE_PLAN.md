@@ -121,7 +121,9 @@ Each step is one ledger row. Each states its number, and the paired QA run
   - Read `kazo` off the correlative, per CLAUDE.md rule 5.
   - Numbers: paired QA answer accuracy, and the count of
     "Object verification removed all facts" fallbacks per run.
-  - *Status 2026-12-13, built and awaiting the paired run.* Measuring first
+  - *Status 2026-12-13: **merged, measured.*** Paired n=500: answer accuracy
+    up on all 10 rerankers, CI excluding 0 on 8 (H_hybrid 32.2% → 38.0%,
+    B 32.2% → 37.4%, BM25 28.4% → 32.0%). Token F1 dips by ≤0.002. Measuring first
     changed the scope:
     - The fallback warning marks a no-op: the filter returns everything.
       Junk objects matter only where `kio` matched relative-clause facts

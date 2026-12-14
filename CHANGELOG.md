@@ -19,7 +19,11 @@
   it on MRR (+0.0049) and recall@10 (+2.0 pts), CIs excluding 0.
 - **R3:** the WHO fact filter no longer drops generic action facts (their doer
   is `entity`, not `aganto`); pronoun/correlative objects are not query
-  objects. In-process on 100 questions: 52% → 61%. Full paired run pending.
+  objects. Paired n=500: H_hybrid 32.2% → 38.0%, CI excluding 0 on 8/10 rerankers.
+- **Question typing (tried, reverted):** typing *kiu* + noun ("which
+  year/country…") as "which N" instead of WHO gained +5/200 on the samples
+  used to choose it but nothing on the 300 held-out questions (all CIs
+  include 0). See the ledger row for the losses.
 - **Cleanup:** about 5,000 lines of dead code, two crashing CLI commands and an
   accidentally committed 98 MB benchmark directory deleted; CLAUDE.md cut from
   1,198 to 876 lines. Every deletion, with its restore commit and evidence, is

@@ -20,6 +20,11 @@
 - **R3:** the WHO fact filter no longer drops generic action facts (their doer
   is `entity`, not `aganto`); pronoun/correlative objects are not query
   objects. In-process on 100 questions: 52% → 61%. Full paired run pending.
+- **Question typing:** *kiu* + noun (`En kiu jaro…?`, "In which year…?";
+  `Kiu lando…?`, "Which country…?") is now typed "which N" (OTHER) for the
+  extractor instead of WHO. 279 of 336 WHO-typed questions have this shape.
+  In-process, two disjoint 100-question samples: +5 net answers per 200 on
+  both pools. Full paired run pending.
 - **Cleanup:** about 5,000 lines of dead code, two crashing CLI commands and an
   accidentally committed 98 MB benchmark directory deleted; CLAUDE.md cut from
   1,198 to 876 lines. Every deletion, with its restore commit and evidence, is

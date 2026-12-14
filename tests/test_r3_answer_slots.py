@@ -61,3 +61,34 @@ def test_reflexive_pronoun_object_is_not_a_query_object():
 def test_noun_object_is_still_a_query_object():
     # "Who painted the Sistine Chapel?"
     assert get_ast_object_root(parse("Kiu pentris la Sikstan Kapelon?")) == "sikst"
+
+
+# --- Question typing: "kiu + noun" is "which N", not "who" -----------------
+
+import pytest
+from klareco.parser import parse
+from klareco.rag.ast_slots import kiu_head_noun
+from klareco.orchestrator.stages.extract_generate import _answer_type
+from klareco.rag.importance_scorer import QuestionType
+
+
+@pytest.mark.parametrize('question, noun', [
+    ('En kiu jaro naskiĝis Wayne Gretzky?', 'jar'),      # "In which year…"
+    ('Kiu lando gastigis la Mondan Pokalon?', 'land'),   # "Which country…"
+    ('Kiun kanton faris Pink Floyd?', 'kant'),           # "Which song…"
+    ('Kiu estas la ĉefurbo de Litovio?', 'urb'),         # "Which is the capital…"
+])
+def test_kiu_with_a_noun_asks_for_that_noun(question, noun):
+    ast = parse(question)
+    assert kiu_head_noun(ast)['radiko'] == noun
+    assert _answer_type('kiu', ast) == QuestionType.OTHER
+
+
+def test_bare_kiu_stays_who():
+    ast = parse('Kiu fondis Esperanton?')                # "Who founded Esperanto?"
+    assert kiu_head_noun(ast) is None
+    assert _answer_type('kiu', ast) == QuestionType.WHO
+
+
+def test_other_correlatives_unchanged():
+    assert _answer_type('kiam', parse('Kiam naskiĝis Zamenhof?')) == QuestionType.WHEN

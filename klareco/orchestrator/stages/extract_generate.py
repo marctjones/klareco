@@ -24,6 +24,7 @@ from klareco.orchestrator.context import (
 )
 from klareco.orchestrator.stage import PipelineStage
 from klareco.rag.extractive_answering import ExtractiveAnswerGenerator
+from klareco.rag.ast_slots import kiu_head_noun
 from klareco.rag.importance_scorer import QuestionType
 
 logger = logging.getLogger(__name__)
@@ -37,6 +38,28 @@ _TYPE_MAP: dict[str, QuestionType] = {
     'kial':      QuestionType.WHY,
 }
 # All unmapped types (how_many, boolean, unknown) fall back to OTHER
+
+
+def _answer_type(correlative: str, question_ast) -> QuestionType:
+    """The extractor's answer type, refined from the question's tree.
+
+    *Kiu* alone asks "who" (`Kiu fondis Esperanton?`). *Kiu* + noun asks
+    "which N" (`En kiu jaro…?`, `Kiu lando…?`, `Kiu estas la ĉefurbo…?`):
+    the answer is an N, usually not a person, so WHO's person-shaped fact
+    filter and scoring are wrong for it. 279 of the 336 questions typed WHO
+    on rebaseline_500 have this shape. They get OTHER (no type filter).
+
+    Measured 2026-12-13 on two disjoint 100-question stride samples: OTHER
+    +5 net answers per 200 on both the BM25 and phrase-boost pools; typing
+    "which year" as WHEN was no better (one question per sample per pool).
+    Keeping WHO when the noun is an ontology `persono` was NOT exercised: on
+    rebaseline_500 no head noun is typed persono (prezident, aŭtor, aktor
+    have no persono edge), so person nouns get OTHER too. ctx.symbolic.question_type is
+    left as the correlative, so the other stages that read it are unchanged.
+    """
+    if correlative == 'kiu' and kiu_head_noun(question_ast or {}) is not None:
+        return QuestionType.OTHER
+    return _TYPE_MAP.get(correlative, QuestionType.OTHER)
 
 
 class ExtractAndGenerateStage(PipelineStage):
@@ -58,7 +81,8 @@ class ExtractAndGenerateStage(PipelineStage):
 
     def run(self, ctx: QueryContext) -> ContextDelta:
         passages = ctx.symbolic.passage_asts[: self.EXTRACT_TOP_N]
-        question_type = _TYPE_MAP.get(ctx.symbolic.question_type, QuestionType.OTHER)
+        question_type = _answer_type(ctx.symbolic.question_type,
+                                     ctx.symbolic.question_ast)
         query_entity = _extract_query_entity(ctx.symbolic.question_ast)
 
         sentences = [
@@ -103,6 +127,7 @@ class ExtractAndGenerateStage(PipelineStage):
                     'facts_selected':  answer.num_facts_selected,
                     'citations':       len(citations),
                     'query_entity':    query_entity or '',
+                    'answer_type':     question_type.value,
                 },
             ),
         )

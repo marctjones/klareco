@@ -42,8 +42,6 @@ from klareco.parser import parse
 # Import unified entity knowledge (v2.1)
 from klareco.knowledge import (
     verb_synonyms,
-    place_names,
-    person_indicators,
     temporal_vocab,
     time_prepositions,
     spatial_vocab,
@@ -2554,12 +2552,6 @@ class UnifiedASTExtractor:
         if any(suf in suffixes for suf in place_suffixes):
             return False
 
-        # Reject common place names (cities, countries)
-        # This is a small gazetteer - can be expanded
-        # Use place_names from knowledge module
-        if text in place_names:
-            return False
-
         # Reject function words that may be capitalized (sentence-initial position)
         # These are never person names
         vortspeco = node.get('vortspeco')
@@ -2587,7 +2579,6 @@ class UnifiedASTExtractor:
 
         Heuristics:
         - Has -ej suffix (place for)
-        - Is in place name gazetteer
         - Is a proper noun with location indicators
 
         Args:
@@ -2605,11 +2596,6 @@ class UnifiedASTExtractor:
         text = self._vortgrupo_to_text(node)
         if not text:
             return False
-
-        # Check place name gazetteer
-        # Use place_names from knowledge module
-        if text in place_names:
-            return True
 
         # Check for location-related words
         location_roots = {'urb', 'vilaĝ', 'land', 'region', 'loko', 'teren'}

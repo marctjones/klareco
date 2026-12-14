@@ -24,6 +24,11 @@
   year/country…") as "which N" instead of WHO gained +5/200 on the samples
   used to choose it but nothing on the 300 held-out questions (all CIs
   include 0). See the ledger row for the losses.
+- **Tier 2 cleanup:** deleted the default-off symbolic stack (`reasoning/`,
+  `planning/`, `generation/`, `dialog/` and their stages), the no-op
+  `RerankStage`, the `entity_facts` builder, and the never-matching place
+  gazetteer (~2,700 lines); deleted the 47 GB pre-#943 store backup.
+  Answers unchanged (checked). See `docs/DELETIONS.md`.
 - **Cleanup:** about 5,000 lines of dead code, two crashing CLI commands and an
   accidentally committed 98 MB benchmark directory deleted; CLAUDE.md cut from
   1,198 to 876 lines. Every deletion, with its restore commit and evidence, is

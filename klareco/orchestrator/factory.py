@@ -17,13 +17,9 @@ from klareco.orchestrator.stages.parse_question import ParseQuestionStage
 from klareco.orchestrator.stages.retrieve import RetrieveStage
 from klareco.orchestrator.stages.deterministic_rerank import DeterministicRerankStage
 from klareco.orchestrator.stages.proper_noun_rerank import ProperNounRerankStage
-from klareco.orchestrator.stages.rerank import RerankStage
 from klareco.orchestrator.stages.extract_generate import ExtractAndGenerateStage
 from klareco.orchestrator.stages.format_output import FormatOutputStage
-from klareco.orchestrator.stages.dialog import DialogStage
 from klareco.orchestrator.stages.math_tool import MathToolStage
-from klareco.orchestrator.stages.planner import PlannerStage
-from klareco.orchestrator.stages.biography_format import BiographyFormatStage
 from klareco.orchestrator.dependencies import preflight_stages
 from klareco.orchestrator.store_view import StoreView
 from klareco.rag.extractive_answering import ExtractiveAnswerGenerator
@@ -38,15 +34,10 @@ def build_default_pipeline(
     models: Optional[ModelRegistry] = None,
     debug: bool = False,
     kuzu_db_path: Path | str | None = None,  # deprecated alias, ignored
-    enable_dialog: bool = False,
     enable_math_tool: bool = True,
-    # Default-OFF (#888): planner and biography are silently dead against the
-    # live entity_facts schema (#881 — BinderException swallowed per question,
-    # probed 2026-07-18). Re-enabling is EARNED: contract suite green + a
-    # number that moved. Enabling them explicitly triggers a LOUD
-    # stage-dependency preflight failure until #881 lands.
-    enable_planner: bool = False,
-    enable_biography: bool = False,
+    # The dialog, planner and biography stages and the neural-rerank stub
+    # were deleted 2026-12-13 (docs/DELETIONS.md): default-off, never
+    # measured, and planner/biography were dead against entity_facts (#881).
     allow_degraded: Optional[bool] = None,
 ) -> Orchestrator:
     """
@@ -59,7 +50,7 @@ def build_default_pipeline(
                                  question type's expected answer shape
                                  (propra_nomo for WHO/WHERE, numero for
                                  WHEN/HOW_MANY). No-op for other types.
-      4. Rerank                — stub today; activates when models.reranker is set
+      4. ProperNounRerank      — boosts candidates sharing the question's name
       5. ExtractAndGenerate    — fact extraction + discourse-planned answer
       6. FormatOutput          — assemble final_text with citation list
 
@@ -98,23 +89,15 @@ def build_default_pipeline(
     store = StoreView(duckdb_path)
 
     # Build the stage list. Order matters:
-    #   parse → dialog (resolve pronouns) → math/planner (short-circuit)
-    #   → retrieve → reranks → extract → biography format → format_output
-    # Optional modules are opt-in via factory flags and run default-OFF
-    # until they pass the contract suite and carry a number (#888;
-    # DESIGN.md → "The orchestration contract"). Math is on: 5/5 smoke, live.
+    #   parse → math (short-circuit) → retrieve → reranks → extract → format
+    # Optional modules run default-OFF until they pass the contract suite and
+    # carry a number (#888; DESIGN.md → "The orchestration contract").
+    # Math is on: 5/5 smoke, live.
     stages: list = [ParseQuestionStage()]
-    if enable_dialog:
-        # DialogStage is OFF by default because it holds per-conversation
-        # state; callers should construct one pipeline per conversation.
-        stages.append(DialogStage())
     if enable_math_tool:
         # MathToolStage: short-circuits when the question is a
         # math expression. No-op on non-math questions.
         stages.append(MathToolStage())
-    if enable_planner:
-        # PlannerStage: decomposes nested questions. No-op on simple ones.
-        stages.append(PlannerStage(store=store))
     stages.extend([
         RetrieveStage(retriever=retriever, models=models, top_k=top_k),
         DeterministicRerankStage(),
@@ -130,14 +113,8 @@ def build_default_pipeline(
         # it only reorders, and reorders worse). "Ship what wins, drop what
         # hurts" (#26). The stage still passes the contract suite and is
         # available for Reranker-v2 work; it just does not ship on by default.
-        RerankStage(models=models),
         ExtractAndGenerateStage(generator=generator),
     ])
-    if enable_biography:
-        # BiographyFormatStage: for "diru pri X" / "kio estas X?", replace
-        # one-sentence extractor output with a multi-sentence paragraph
-        # from klareco.generation. No-op when the question doesn't match.
-        stages.append(BiographyFormatStage())
     stages.append(FormatOutputStage())
 
     # Stage-level dependency preflight (#884): each stage declares the exact

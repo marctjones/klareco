@@ -18,6 +18,32 @@ right after it. "Evidence" must be something checked, not an impression.
 
 ---
 
+## 2026-12-13 — Tier 2: default-off symbolic stack, rerank stub, entity_facts builder, gazetteer
+
+Last commit containing every path below: **`1be11a1`**. Decided by the owner.
+Checks after deletion: `pytest -m "unit or contract or accuracy"` 931 passed
+(the planner/biography schema test and two stale lint waivers went with the
+code); every `from klareco.X import Y` resolves; production pipeline answers
+identical before/after on 20/20 questions; extractor path identical to the R3
+probe on 200/200 question-pool pairs.
+
+| Path | Lines | Why | Evidence |
+|---|---:|---|---|
+| `klareco/reasoning/` | 424 | Forward-chaining inference, path finding (#749, #761). | No stage or script imported it. Read `entity_facts` through a schema that had drifted (#881). Never benchmarked. |
+| `klareco/planning/` + `orchestrator/stages/planner.py` | 293 + 75 | STRIPS-style decomposition of nested questions (#771). | Default-off (`enable_planner=False`, #888) because it was silently dead against the live `entity_facts` schema (#881). Never measured. |
+| `klareco/generation/` + `orchestrator/stages/biography_format.py` | 352 + 122 | Biography / definition / comparison paragraphs (#766, #775). | Default-off for the same reason (#881). Never measured. |
+| `klareco/dialog/` + `orchestrator/stages/dialog.py` | 261 + 49 | Multi-turn pronoun state (#767). | Default-off (`enable_dialog=False`); known defects #890/#891; never measured. Cross-sentence coreference lives on in `klareco/discourse/coreference.py` (#938). |
+| `klareco/orchestrator/stages/rerank.py` (`RerankStage`) | 59 | Neural reranker slot. | Always skipped: no model was ever registered. Production answers identical with it removed. |
+| `klareco/knowledge/entity_facts.py` | 43 | `SLOTS` adapter over `entity_facts`. | Only the four deleted packages imported it. |
+| `klareco/rag/entity_fact_patterns.py`, `scripts/index/extract_entity_facts.py` | 520 + 291 | Builder of the `entity_facts` table. | Nothing left reads the table; the #807 wrapper had already stopped rebuilding it. The table's data stays in the store. |
+| `klareco/knowledge/gazetteers.py` | 186 | Hand list of 73 place roots + person indicators. | Never matched: the extractor tested `plena_vorto` ("Parizo") against lowercase roots ("pariz"); the ontology path in `semantic_bridge` returns None. `person_indicators` was imported and unused. |
+| `factory.py` flags `enable_dialog`, `enable_planner`, `enable_biography`; preflight `entity_facts` check | — | Wiring for the above. | No caller passed the flags. |
+
+Data deleted the same day (owner's instruction): `data/indexes/duckdb_store_pre943.db`
+(47.3 GB), the pre-#943 store with `ast_json` blobs, kept as rollback after the
+blob drop. Not recoverable from git; the live store's `text` column plus the
+current parser regenerate every tree (#943).
+
 ## 2026-12-13 — Tier 1 dead-code cleanup (`780c03c`)
 
 Last commit containing every path below: **`1d050b5`**.
@@ -52,10 +78,7 @@ depends on the scorer), `scripts/index/extend_kuzu_schema_semantic_ontology.py`
 (source of truth for ontology classes, per CLAUDE.md),
 `scripts/eval/parser_global_decoder_spike.py` (parked, not rejected).
 
-Not yet decided (owner's call): the default-off symbolic stack
-(`reasoning/`, `planning/`, `dialog/`, `generation/`), the neural-rerank stub,
-`knowledge/gazetteers.py` (live through the extractor; needs ontology
-replacement first), `rag/entity_fact_patterns.py` (builds `entity_facts`).
+The items then left for the owner were deleted later the same day (Tier 2, above).
 
 Not verified: bench rerankers `D_negation_aware` and `E_verb_class` return
 BM25's ranking on 500/500 questions — the symptom `G_ast_aware` had while it
@@ -73,4 +96,4 @@ Reconstructed from git history and DESIGN.md; restore points are approximate.
 | Learned stack: `klareco/embeddings/`, `klareco/models/`, `klareco/summarization/` | 2026 | commits `b68320e`, `822a3eb`, `313ec3e` |
 | Kuzu graph store, `KuzuASTReconstructor`, `klareco/utils/` | May–June 2026 | DESIGN.md "Current state"; `git log -S kuzu` |
 | `scripts/index/build_whoosh_index.py` (Kuzu-era) | 2026-07-18 | deleted in `0f77e09`; restore from `0f77e09^` |
-| Stored `ast_json` blobs in the live store (#943) | 2026-12-13 | backup `data/indexes/duckdb_store_pre943.db` until the owner deletes it |
+| Stored `ast_json` blobs in the live store (#943) | 2026-12-13 | backup deleted the same day; regenerate trees with `parse(text)` |

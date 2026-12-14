@@ -207,22 +207,19 @@ admitted one at a time.
 ## Active architecture
 
 ```
+(Dialog, planner and biography stages were deleted 2026-12-13; docs/DELETIONS.md.)
 Question (Esperanto)
   ↓
 ParseQuestionStage        (deterministic) — 16-rule parser, role-annotated AST
   ↓
-DialogStage               optional (off by default) — multi-turn pronoun resolution
 MathToolStage             short-circuits arithmetic questions (SymPy)
-PlannerStage              decomposes nested questions; no-op on simple ones
   ↓
 RetrieveStage             DuckDBRetriever — BM25 ∩ AST role compatibility
   ↓
 DeterministicRerankStage  AST-feature boost keyed by question type
 ProperNounRerankStage     proper-noun specificity boost (#877) — shipped, in-memory
-RerankStage               STUB — appended but always skipped (no model registered)
   ↓
 ExtractAndGenerateStage   ExtractiveAnswerGenerator over top-k passages
-BiographyFormatStage      optional (off by default) — biography / definition (#775)
   ↓
 FormatOutputStage         final text + citations
 ```
@@ -577,7 +574,7 @@ The learned stack has been **pruned from the working tree** (commits `b68320e`,
 
 | Component | Status |
 |---|---|
-| Neural cross-encoder reranker | `RerankStage` is a **stub** — it is in the pipeline and does nothing |
+| Neural cross-encoder reranker | none: the no-op `RerankStage` stub was deleted 2026-12-13 (docs/DELETIONS.md) |
 | Root embeddings, M1 selectional preference, entity classifier, summarization | **deleted from the repo**; recoverable from git history, and the training data under `data/` (not in git) is the expensive artifact worth keeping |
 
 This is deliberate: no learned component re-enters the pipeline until the

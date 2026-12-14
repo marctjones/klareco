@@ -29,11 +29,10 @@ def test_storeview_is_the_only_connector():
 
 
 def test_connection_backed_stages_take_a_store():
-    """planner + ast_aware_rerank accept a StoreView (not a duckdb_path)."""
-    from klareco.orchestrator.stages.planner import PlannerStage
+    """ast_aware_rerank accepts a StoreView (not a duckdb_path)."""
     from klareco.orchestrator.stages.ast_aware_rerank import ASTAwareRerankStage
     import inspect
-    for cls in (PlannerStage, ASTAwareRerankStage):
+    for cls in (ASTAwareRerankStage,):
         params = inspect.signature(cls.__init__).parameters
         assert 'store' in params, f"{cls.__name__}.__init__ must take `store`"
         assert 'duckdb_path' not in params, f"{cls.__name__} still takes duckdb_path"

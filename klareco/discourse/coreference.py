@@ -108,8 +108,8 @@ def pronoun_radiko(word: dict) -> Optional[str]:
 
 def _iter_slot_words(ast: dict):
     """Yield every word-shaped node in subjekto/objekto/aliaj -- the slots
-    a referring expression can occupy. Mirrors klareco.dialog.state's
-    `_kerno` unwrap."""
+    a referring expression can occupy (the same `_kerno` unwrap the deleted
+    klareco.dialog.state used; docs/DELETIONS.md)."""
     for role in ("subjekto", "objekto"):
         node = ast.get(role)
         if isinstance(node, dict):

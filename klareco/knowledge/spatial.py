@@ -104,7 +104,7 @@ def looks_like_location(text: str, suffixes: Set[str] = None) -> bool:
     # Note: This is a weak signal, needs to be combined with other checks
     if text and text[0].isupper():
         # Could be a place name, but need gazetteer confirmation
-        # This is handled by gazetteers.is_likely_place()
+        # (gazetteers.is_likely_place() was deleted 2026-12-13: never matched)
         pass
 
     return False

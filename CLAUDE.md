@@ -637,15 +637,13 @@ klareco/
 ├── orchestrator/           # Immutable QueryContext pipeline (the spine)
 │   ├── factory.py          #   build_default_pipeline(...)
 │   └── stages/             #   Parse → [Dialog, Math, Planner] → Retrieve
-│                           #   → DetRerank → ProperNounRerank → Rerank(stub)
-│                           #   → ExtractGenerate → [BiographyFormat] → Format
+│                           #   → DetRerank → ProperNounRerank
+│                           #   → ExtractGenerate → Format
 │                           #   (ast_aware_rerank: demoted, bench-only; #895)
 ├── rag/                    # Retrieval + extraction
 │   ├── duckdb_retriever.py #   THE retriever (BM25 + parse-on-demand)
 │   ├── unified_extractor.py, extractive_answering.py, importance_scorer.py
 │   ├── ast_aware_reranker.py, ast_slots.py, question_classifier.py, ...
-├── reasoning/, planning/, generation/, dialog/   # default-off symbolic stack
-│                           #   (mostly dead in production, #881 — owner decision)
 ├── tools/                  # SymPy math evaluator (#772), default ON
 ├── knowledge/              # ⚠️ hand lists still live via the extractor (debt)
 └── eval/                   # answer scoring, paired bootstrap, QA schema
@@ -785,9 +783,10 @@ rerankers-tied claims formerly here were all falsified by a live-store audit on
 - Parser data restored (`Esperanton`→`esperant` ✓); `proper_nouns_dynamic_v*`
   still missing (capitalization fallback).
 - Ontology LOADED + CONSUMED but thin; `SINONIMO` unwired (#873).
-- `entity_facts` PRESENT (1,006,992 rows) but its schema DRIFTED from its
-  consumers — reasoning/planner/generation are **silently dead in production**
-  (**#881, P0**). Math (#772) is the only live symbolic module (5/5 smoke).
+- `entity_facts` PRESENT (1,006,992 rows) but **no code reads it**: its
+  consumers (reasoning/planner/generation/dialog, all default-off and dead
+  against its schema, #881) and its builder were deleted 2026-12-13
+  (docs/DELETIONS.md). Math (#772) is the only live symbolic module.
 - Rerankers DIFFERENTIATED on honest sets (`qa_gold_v2`, n=1345): B/H/J beat
   BM25 (CI excludes 0); I_clause_aware is significantly worse (#860, #861).
   ⚠️ **Corrected 2026-12-13:** until `d8d9be2` the bench's `G_ast_aware` never
@@ -803,8 +802,8 @@ Dual-track slots (31). See "THE ORCHESTRATION CONTRACT" above and DESIGN.md.
 
 **Deferred**: the learned stack was **pruned from the repo** (commits `b68320e`,
 `822a3eb`, `313ec3e`) — `klareco/embeddings/`, `klareco/models/`, and
-`klareco/summarization/` no longer exist; recover from git history if needed. Only
-the neural reranker remains, as a no-op stub in `RerankStage`. Learned components
+`klareco/summarization/` no longer exist; recover from git history if needed. The
+no-op neural `RerankStage` stub was deleted 2026-12-13. Learned components
 re-enter the pipeline only when the deterministic floor is stable enough to
 attribute a measurable improvement to a specific model.
 

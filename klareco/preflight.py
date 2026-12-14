@@ -322,19 +322,6 @@ def _check_duckdb(duckdb_path: Path) -> list[Finding]:
                     remedy="Load the ontology snapshot — see #777.",
                 ))
 
-        # entity_facts: absent means BiographyFormatStage *does* crash — one of
-        # the few honest failures in the system.
-        has_ef = con.execute(
-            "SELECT count(*) FROM information_schema.tables "
-            "WHERE table_name = 'entity_facts'").fetchone()[0]
-        if not has_ef:
-            findings.append(Finding(
-                "entity_facts", required=False,
-                detail="table does not exist",
-                consequence="BiographyFormatStage raises a Catalog Error on 'kio estas X' "
-                            "and 'diru pri X' questions.",
-                remedy="python scripts/index/extract_entity_facts.py  (see #745)",
-            ))
     finally:
         con.close()
 

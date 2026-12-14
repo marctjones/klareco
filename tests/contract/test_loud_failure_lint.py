@@ -27,10 +27,8 @@ STAGES_DIR = Path(__file__).resolve().parents[2] / 'klareco' / 'orchestrator' / 
 FALLBACK_WAIVERS = {
     'retrieve.py':         'sets retrieval_empty flag; per-stage review in #812',
     'extract_generate.py': 'sets no_answer flag; per-stage review in #812',
-    'rerank.py':           'neural-stub fallback to BM25 order by design; formalized by #893',
     'ast_aware_rerank.py': 'reranker fallback to prior order by design; formalized by #893',
     'math_tool.py':        'sympy hiccup must not kill QA; per-stage review in #812',
-    'dialog.py':           'default-off; defects tracked in #890/#891',
     'parse_question.py':   'a crashing parse must not kill QA; sets question_unparseable flag; #927',
 }
 

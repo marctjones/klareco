@@ -63,7 +63,7 @@ _JUNK = [
 # Columns whose VARIANCE is the contract. `success_rate` was constant and dead.
 _MUST_VARY = ['success_rate']
 
-_MUST_EXIST = ['ontology_nodes', 'ontology_edges', 'entity_facts', 'clauses']
+_MUST_EXIST = ['ontology_nodes', 'ontology_edges', 'clauses']
 
 
 class Check:

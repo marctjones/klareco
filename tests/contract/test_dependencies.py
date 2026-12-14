@@ -139,20 +139,3 @@ def test_duckdb_retriever_raises_on_hot_path_schema_drift(mini_store, tmp_path):
     question_ast = parse("Kiu kreis Esperanton?")
     with pytest.raises(duckdb.Error):
         retriever.retrieve_with_ast_roles(question_ast, top_k=5)
-
-
-def test_planner_and_biography_declare_the_live_triple_schema():
-    """Post-#881: both read entity_facts through the SLOTS adapter over the live
-    TRIPLE table, so they must DECLARE the triple columns that actually exist —
-    not the old slot columns (that was the drift). Preflight then passes and the
-    stages degrade gracefully; the remaining fact-quality gap is #745."""
-    from klareco.orchestrator.stages.planner import PlannerStage
-    from klareco.orchestrator.stages.biography_format import BiographyFormatStage
-    for cls in (PlannerStage, BiographyFormatStage):
-        deps = {d.table: d for d in cls.REQUIRES
-                if isinstance(d, TableDependency)}
-        assert 'entity_facts' in deps, f'{cls.__name__} must declare entity_facts'
-        cols = deps['entity_facts'].columns
-        # the real, existing triple columns — NOT the old slot columns
-        assert {'sid', 'entito', 'rilato', 'valoro'} <= set(cols), cols
-        assert 'entity_radiko' not in cols, 'slot-schema drift must not reappear'

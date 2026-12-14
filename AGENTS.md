@@ -34,8 +34,9 @@ Active code lives in `klareco/`:
 - `rag/` — `duckdb_retriever` (**the** retriever), `ast_aware_reranker`,
   `unified_extractor`, `extractive_answering`, `question_classifier`
   (dead modules were deleted 2026-12-13; see `docs/DELETIONS.md`)
-- `reasoning/`, `planning/`, `generation/`, `dialog/`, `tools/` — the symbolic
-  layer. **Wired into the default pipeline and never benchmarked** (see #785).
+- `tools/` — the SymPy math evaluator (#772), the one live symbolic module.
+  The default-off symbolic stack (`reasoning/`, `planning/`, `generation/`,
+  `dialog/`) was deleted 2026-12-13; see `docs/DELETIONS.md`.
 - `knowledge/` — vocabularies, ontology-backed by design. ⚠️ Some hardcoded
   fallbacks are currently live because the ontology is unpopulated. This is
   acknowledged debt, **not** a licence to add more.

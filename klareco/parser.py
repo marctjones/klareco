@@ -1927,7 +1927,8 @@ def _parse_word_impl(word: str) -> dict:
 #
 # `klareco/morphology.py` enumerates every reading the grammar permits and RANKS
 # them by SELECTIONAL RESTRICTIONS (voko-akrido's typed lexicon + affix table).
-# `klareco/forest.py` packs them into OR-nodes stamped with WHO collapsed each.
+# The parser now packs them into OR-nodes stamped with WHO collapsed each (an
+# earlier standalone `klareco/forest.py` was never wired in and was deleted).
 #
 # The parser called NEITHER. It ran its own morphology, picked one reading, and
 # discarded the rest without recording that a choice had been made. That is how

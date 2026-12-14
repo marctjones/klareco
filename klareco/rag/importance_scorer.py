@@ -78,34 +78,14 @@ class FactImportanceScorer:
         'unknown': 0.3         # Fallback for unspecified sources
     }
 
-    def __init__(self, use_embeddings: bool = True,
-                 embedding_path: Optional[str] = None):
+    def __init__(self):
+        """Deterministic fact-importance scorer.
+
+        The learned "Phase 2" embedding-similarity component was removed
+        2026-12-13 (docs/DELETIONS.md): every caller disabled it and no
+        embeddings checkpoint exists, so it always contributed the neutral
+        0.5. That constant is kept so scores are unchanged.
         """
-        Initialize importance scorer.
-
-        Args:
-            use_embeddings: Whether to use embedding similarity (Phase 2)
-            embedding_path: Path to root embeddings checkpoint (optional)
-        """
-        self.use_embeddings = use_embeddings
-        self.embeddings = None
-
-        if use_embeddings:
-            # Import and load embeddings lazily
-            try:
-                from klareco.rag.ast_semantic_ranker import load_embeddings
-                from pathlib import Path
-
-                if embedding_path:
-                    self.embeddings = load_embeddings(Path(embedding_path))
-                else:
-                    # Use default path
-                    default_path = Path('models/root_embeddings/best_model.pt')
-                    if default_path.exists():
-                        self.embeddings = load_embeddings(default_path)
-            except Exception as e:
-                # Embeddings optional - fall back to deterministic scoring
-                self.embeddings = None
 
     def score(self, fact: Fact, question_type: QuestionType,
               query_entity: Optional[str] = None,
@@ -590,67 +570,8 @@ class FactImportanceScorer:
         return min(score, 1.0)  # Cap at 1.0
 
     def _score_embedding_similarity(self, fact: Fact, query_roots: List[str]) -> float:
-        """
-        Score semantic similarity using root embeddings (Phase 2).
-
-        Computes cosine similarity between query roots and fact entity/argument roots.
-        Provides learned signal beyond deterministic matching.
-
-        Args:
-            fact: Fact to score
-            query_roots: Roots from query (e.g., ["kiu", "fond", "esperant"])
-
-        Returns:
-            Similarity score [0, 1]
-        """
-        if not self.use_embeddings or not self.embeddings or not query_roots:
-            return 0.5  # Neutral score if embeddings unavailable
-
-        try:
-            import torch
-
-            # Extract roots from fact
-            fact_roots = []
-            if fact.entity:
-                fact_roots.append(fact.entity.lower())
-            for arg_val in fact.arguments.values():
-                if isinstance(arg_val, str):
-                    fact_roots.append(arg_val.lower())
-
-            if not fact_roots:
-                return 0.5  # No roots to compare
-
-            # Get embeddings for query and fact roots
-            query_vecs = []
-            for root in query_roots:
-                if root.lower() in self.embeddings:
-                    query_vecs.append(self.embeddings[root.lower()])
-
-            fact_vecs = []
-            for root in fact_roots:
-                if root in self.embeddings:
-                    fact_vecs.append(self.embeddings[root])
-
-            if not query_vecs or not fact_vecs:
-                return 0.5  # Missing embeddings
-
-            # Compute average embeddings
-            query_avg = torch.stack(query_vecs).mean(dim=0)
-            fact_avg = torch.stack(fact_vecs).mean(dim=0)
-
-            # Cosine similarity
-            cos_sim = torch.nn.functional.cosine_similarity(
-                query_avg.unsqueeze(0), fact_avg.unsqueeze(0)
-            ).item()
-
-            # Normalize from [-1, 1] to [0, 1]
-            normalized = (cos_sim + 1.0) / 2.0
-
-            return normalized
-
-        except Exception as e:
-            # Fallback if embedding computation fails
-            return 0.5
+        """Neutral constant: the embedding component was removed (see __init__)."""
+        return 0.5
 
     def _get_clause_depth(self, fact: Fact) -> int:
         """

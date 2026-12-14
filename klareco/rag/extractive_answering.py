@@ -170,7 +170,7 @@ class ExtractiveAnswerGenerator:
 
         # Phase 2 (embeddings) disabled - not discriminative enough, hurts performance
         # Phase 1 (proper noun detection) kept - provides +2% accuracy improvement
-        self.importance_scorer = FactImportanceScorer(use_embeddings=False)
+        self.importance_scorer = FactImportanceScorer()
         self.discourse_planner = DiscoursePlanner()
 
         # Enable/disable direct answer extraction cascade
@@ -201,7 +201,7 @@ class ExtractiveAnswerGenerator:
         Returns:
             Filtered list of (fact, metadata) tuples
         """
-        from klareco.rag.ast_semantic_ranker import get_ast_object_root
+        from klareco.rag.ast_slots import get_ast_object_root
 
         query_obj = get_ast_object_root(query_ast)
         if not query_obj:

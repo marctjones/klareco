@@ -21,8 +21,8 @@ def test_all_groups_register_without_error():
     parser = build_parser()
     # every group module contributed at least its top command
     choices = parser._subparsers._group_actions[0].choices
-    for expected in ('query', 'explain', 'parse', 'translate',
-                     'data', 'doctor', 'info', 'inspect', 'corpus', 'eval'):
+    for expected in ('query', 'explain', 'parse',
+                     'data', 'doctor', 'info', 'inspect', 'eval'):
         assert expected in choices, f"{expected} not registered"
 
 

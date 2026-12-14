@@ -7,7 +7,7 @@
 import pytest
 
 from klareco.parser import parse
-from klareco.rag.ast_semantic_ranker import get_ast_object_root
+from klareco.rag.ast_slots import get_ast_object_root
 from klareco.rag.extractive_answering import ExtractiveAnswerGenerator, QuestionType
 from klareco.rag.unified_extractor import RelationType, UnifiedASTExtractor
 

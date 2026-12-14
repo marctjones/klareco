@@ -43,7 +43,7 @@ _STOP = set('kiu kio kie kiam kiom kial kiel kiuj kion estas estis estos '
 
 
 class _PhaseTimer:
-    """Minimal stand-in for orchestrator.phase_timer.PhaseTimer so
+    """Minimal per-phase timer so
     RetrieveStage's getattr(retriever,'_phase_timer').snapshot() works."""
     def __init__(self):
         self._t: Dict[str, float] = {}

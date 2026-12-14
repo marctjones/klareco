@@ -2,7 +2,9 @@
 Language primitives (no retrieval):
 
   parse      Esperanto text -> role-annotated AST
-  translate  deterministic translation to/from Esperanto
+
+(`translate` was removed 2026-12-13: its translator/lang_id modules no longer
+exist, so it crashed. See docs/DELETIONS.md.)
 """
 from __future__ import annotations
 
@@ -36,21 +38,6 @@ def cmd_parse(args) -> int:
     return EXIT_OK
 
 
-def cmd_translate(args) -> int:
-    from klareco.translator import TranslationService
-    from klareco.lang_id import identify_language
-    text = read_text_input(args)
-    if args.from_lang and args.to_lang:
-        src, tgt = args.from_lang, args.to_lang
-    else:
-        detected = identify_language(text)
-        src = detected
-        tgt = (args.to_lang or 'en') if detected == 'eo' else 'eo'
-    result = TranslationService().translate(text, src, tgt)
-    emit(args, text=result, data={'source': src, 'target': tgt, 'text': result})
-    return EXIT_OK
-
-
 def register(sub) -> None:
     p = sub.add_parser('parse', help='Parse Esperanto text into an AST')
     p.add_argument('text', nargs='?', help='Esperanto text to parse')
@@ -60,11 +47,3 @@ def register(sub) -> None:
                    help='Write the canonical compact AST JSON envelope to PATH')
     add_common(p)
     p.set_defaults(func=cmd_parse)
-
-    t = sub.add_parser('translate', help='Translate text to/from Esperanto')
-    t.add_argument('text', nargs='?', help='Text to translate')
-    t.add_argument('-f', '--file', help='Read input from a file')
-    t.add_argument('--from', dest='from_lang', help='Source language (auto if omitted)')
-    t.add_argument('--to', dest='to_lang', help='Target language')
-    add_common(t)
-    t.set_defaults(func=cmd_translate)

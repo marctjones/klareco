@@ -20,10 +20,9 @@ from klareco.cli._base import EXIT_USAGE
 # register(subparsers). See docs/CLI_ARCHITECTURE.md for the full target.
 _GROUPS = (
     'run',        # query, explain            — the orchestration engine
-    'lang',       # parse, translate          — language primitives
+    'lang',       # parse                     — language primitives
     'data',       # data <stage>              — setup / data lifecycle
     'inspect',    # doctor, info, inspect     — environment & store
-    'corpus',     # corpus <sub>              — corpus registry
     'evaluate',   # eval                      — the merge-gate ledger
 )
 

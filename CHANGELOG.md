@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased — parser plan, honest rerankers, cleanup (2026-12-13)
+
+- **Parse on demand (#943):** retrieval parses top-k candidate text with the
+  current parser; the live store dropped its `ast_json` blobs (47.3 → 12.4 GB).
+  Paired n=500: no regression.
+- **Parser plan:** two-track plan (rule work vs a learned attachment selector)
+  in `docs/PARSER_RESOURCE_PLAN.md`, from a measured error-family breakdown
+  (`scripts/eval/parser_error_families.py`).
+- **R1a:** CoNLL-U export can project to a treebank's convention; Prago
+  convention-adjusted LAS 1951/2712 (native headline unchanged at 1917).
+- **R1b:** content-verb frame fields behind `KLARECO_LEXICAL_VERB` (default
+  off). Paired run moved nothing: every consumer was dead, demoted or
+  unreached. Recorded as a research finding.
+- **Bench fix:** `G_ast_aware` had silently returned BM25 order since #836
+  (schema error swallowed) and `H_hybrid`'s AST bonus was BM25 again. Fixed
+  and made loud. First real numbers: G is churn; H ties B on answers and beats
+  it on MRR (+0.0049) and recall@10 (+2.0 pts), CIs excluding 0.
+- **R3:** the WHO fact filter no longer drops generic action facts (their doer
+  is `entity`, not `aganto`); pronoun/correlative objects are not query
+  objects. In-process on 100 questions: 52% → 61%. Full paired run pending.
+- **Cleanup:** about 5,000 lines of dead code, two crashing CLI commands and an
+  accidentally committed 98 MB benchmark directory deleted; CLAUDE.md cut from
+  1,198 to 876 lines. Every deletion, with its restore commit and evidence, is
+  in `docs/DELETIONS.md`.
+
 ## Unreleased — parser stabilization (2026-09-07)
 
 - Consolidated parser planning under GitHub milestone #35, with separate issues

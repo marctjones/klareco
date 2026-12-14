@@ -130,7 +130,8 @@ def _check_parser_vocabularies() -> list[Finding]:
     if f:
         findings.append(f)
 
-    # proper_nouns.py has a documented fallback chain: v3 -> v2 -> legacy.
+    # (klareco/proper_nouns.py, the old v3 -> v2 -> legacy loader, was deleted
+    # 2026-12-13; docs/DELETIONS.md.)
     # THE PROPER-NOUN GAZETTEER IS GONE ON PURPOSE (#804).
     #
     # This check used to demand `proper_nouns_dynamic_v3.json` — an OPEN-WORLD LIST

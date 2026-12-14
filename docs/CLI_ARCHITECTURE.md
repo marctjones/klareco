@@ -76,7 +76,6 @@ format), plus any enabled optional modules.
 | 🔶 | `python -m klareco query "<demando>"` | Answer an Esperanto question with citations. **Gap: defaults still point at retired `data/indexes/whoosh` + a Kuzu path; pass `--whoosh-dir data/indexes/whoosh_v2` (fix tracked below).** |
 | ✅ | `python -m klareco explain "<demando>"` | Answer **and print the decoded thought at every stage** — the universal decoder (#882). The primary tool for seeing what the system "thought". |
 | ✅ | `python -m klareco parse "<frazo>" [--format json] [--export-json PATH]` | Parse one sentence to a role-annotated AST (no retrieval). `--format json` displays the expanded AST; `--export-json` writes the versioned compact JSON envelope. The Python `parse()` API remains a native dictionary. |
-| ✅ | `python -m klareco translate "<text>" [--to eo]` | Deterministic translation to/from Esperanto. |
 | 🎯 | `klareco serve [--port N]` | Long-lived server: build the pipeline once, answer many questions (avoids per-call startup). |
 
 ```bash
@@ -118,7 +117,6 @@ not merge (contract rule 4).
 | ✅ | `pytest -m contract` | **Primary suite** — the orchestrator holds every stage to the contract, on a tiny in-memory store (no production indexes, <1s). |
 | ✅ | `python scripts/eval/evaluate_extractive_qa.py --test-set <jsonl>` | Answer-accuracy / retrieval metrics on a gold set. |
 | ✅ | `python scripts/eval/multi_reranker_bench.py --test-set <jsonl>` | A/B rerankers with paired-bootstrap CIs. |
-| ✅ | `python scripts/eval/debug_retrieval.py "<demando>"` | Interactive retrieval debugger. |
 | 🎯 | `klareco eval --test-set <jsonl>` | First-class wrapper over the evaluators, writing to `data/perf/bench_history.jsonl` (the merge-gate ledger). |
 
 ---

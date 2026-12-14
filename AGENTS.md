@@ -32,11 +32,8 @@ Active code lives in `klareco/`:
   retrieve → deterministic_rerank → ast_aware_rerank → rerank (**stub**) →
   extract_generate → biography_format → format_output
 - `rag/` — `duckdb_retriever` (**the** retriever), `ast_aware_reranker`,
-  `unified_extractor`, `extractive_answering`, `entity_fact_retriever`,
-  `question_classifier`
-  - ⚠️ `whoosh_retriever.py` is **dead** — its `__init__` raises
-    `NotImplementedError`, yet it is still exported from `rag/__init__`.
-    `scripts/eval/debug_retrieval.py` constructs it and therefore crashes.
+  `unified_extractor`, `extractive_answering`, `question_classifier`
+  (dead modules were deleted 2026-12-13; see `docs/DELETIONS.md`)
 - `reasoning/`, `planning/`, `generation/`, `dialog/`, `tools/` — the symbolic
   layer. **Wired into the default pipeline and never benchmarked** (see #785).
 - `knowledge/` — vocabularies, ontology-backed by design. ⚠️ Some hardcoded

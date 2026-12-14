@@ -3,7 +3,7 @@
 Language-quality audit for Q&A test sets (Stage 1.5 of the gate stack).
 
 VERSION: v2.x
-COMPATIBLE WITH: klareco.parser (any), klareco.proper_nouns dictionary,
+COMPATIBLE WITH: klareco.parser (any),
                  any test-set JSONL with {question, expected_answer}
 DEPENDENCIES: klareco.parser
 STAGE: Evaluation

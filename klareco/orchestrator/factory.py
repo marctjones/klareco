@@ -4,7 +4,7 @@ build_default_pipeline: construct the standard RAG orchestrator.
 All expensive objects (retriever, generator, index connections) are
 instantiated here, once, at startup.  The returned Orchestrator is safe
 to call repeatedly from any thread as long as the underlying retrievers
-are thread-safe (WhooshRetriever's Whoosh searchers are).
+are thread-safe (DuckDBRetriever's cached Whoosh searcher is).
 """
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def build_default_pipeline(
 
     Stages in order:
       1. ParseQuestion         — deterministic; always runs
-      2. Retrieve              — BM25 + AST-role matching via WhooshRetriever
+      2. Retrieve              — BM25 + AST-role matching via DuckDBRetriever
       3. DeterministicRerank   — boosts passages whose AST matches the
                                  question type's expected answer shape
                                  (propra_nomo for WHO/WHERE, numero for

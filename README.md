@@ -68,7 +68,6 @@ maps the deterministic boundary as surely as a win does. See `DESIGN.md` →
 | `verb_klaso` per-sentence column | ⚠️ **not built** — class membership lives in `ontology_edges`; denormalized column is an unbuilt convenience |
 | `entity_facts` table | ✅ **present, 1,006,992 rows** (docs previously said missing) |
 | AST rerankers | ⚠️ **differentiated on honest sets** (`qa_gold_v2` n=1345): B_phrase / H_hybrid / J_tree_aware beat BM25 (CI excludes 0); I_clause_aware worse. The old "all tied" was an artifact of an unreadable ontology schema (#713) + a circular test set. See `DESIGN.md`. |
-| `WhooshRetriever` | ❌ **dead** — `__init__` raises `NotImplementedError` |
 | Symbolic layer (inference, planner, math, dialog, generation) | ❓ **never benchmarked** — in the pipeline, effect unknown |
 | Q&A quality framework (R1-R15 + 8 gates) | ✅ `docs/QA_TEST_SET_QUALITY_STANDARD.md` |
 | Neural reranker | 🔲 deferred — stage is a stub |

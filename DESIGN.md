@@ -216,9 +216,6 @@ MathToolStage             short-circuits arithmetic questions (SymPy)
 PlannerStage              decomposes nested questions; no-op on simple ones
   ↓
 RetrieveStage             DuckDBRetriever — BM25 ∩ AST role compatibility
-                          (NB: klareco/rag/whoosh_retriever.py is DEAD — its
-                          __init__ raises NotImplementedError. DuckDBRetriever
-                          is what factory.py actually builds.)
   ↓
 DeterministicRerankStage  AST-feature boost keyed by question type
 ProperNounRerankStage     proper-noun specificity boost (#877) — shipped, in-memory

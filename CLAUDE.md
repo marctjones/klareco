@@ -335,8 +335,6 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 
-# Optional for graph neural networks:
-pip install torch-geometric faiss-cpu
 ```
 
 ### Testing
@@ -360,8 +358,6 @@ python -m pytest --cov=klareco --cov-report=html
 # Parse Esperanto sentence
 python -m klareco parse "Mi amas la hundon."
 
-# Translate to Esperanto
-python -m klareco translate "The dog sees the cat." --to eo
 ```
 
 ### Build the corpus + indexes
@@ -383,8 +379,8 @@ python scripts/index/rebuild_whoosh_from_duckdb.py
 
 ### End-to-end question answering
 ```python
-# There is NO `python -m klareco run`. The CLI exposes: parse, query,
-# translate, corpus, info. To run the full orchestrator, use the factory:
+# There is NO `python -m klareco run`. The CLI exposes: query, explain,
+# parse, data, doctor, info, inspect, eval. To run the full orchestrator, use the factory:
 from klareco.orchestrator.factory import build_default_pipeline
 pipeline = build_default_pipeline(whoosh_index_dir='data/indexes/whoosh_v2')
 result = pipeline.answer("Kiu fondis Esperanton?")
@@ -408,8 +404,6 @@ modal run scripts/eval/modal_eval.py --test-set data/test_sets/qa_test_diverse_3
 # Diff two eval result files (regression check)
 python scripts/eval/compare_eval_results.py before.json after.json
 
-# Interactive retrieval debugger
-python scripts/eval/debug_retrieval.py "Kiu fondis Esperanton?"
 ```
 
 ## Critical Implementation Details
@@ -419,31 +413,6 @@ python scripts/eval/debug_retrieval.py "Kiu fondis Esperanton?"
 - Parses to AST with explicit roles: `subjekto`, `verbo`, `objekto`, `aliaj`
 - Each word decomposed: `radiko` (root), `prefikso`, `sufiksoj`, `vortspeco`, `kazo`, `nombro`, `tempo`
 - Parse status tracked per word: `success`, `unknown_root`, `proper_name_unknown`
-
-### Compositional Embeddings (klareco/embeddings/compositional.py)
-- Decomposes words into learned + programmatic features
-- Learned: root (64d), prefix (8d), suffix (8d) - total ~500K params
-- Programmatic: ending (8d), grammar (8d) - case, number, tense encoded deterministically
-- Total output: 128d per word
-- Key: Generalizes to unseen word combinations (e.g., "rehundejo" = re+hund+ej+o)
-
-### ASTToGraphConverter (klareco/ast_to_graph.py)
-**IMPORTANT BUG TO KNOW**: Constructor accepts either `int` or `CompositionalEmbedding` as first arg for backwards compatibility. Use keyword args to be explicit:
-```python
-# Correct
-converter = ASTToGraphConverter(compositional_embedding=emb)
-
-# Also works (for legacy code)
-converter = ASTToGraphConverter(emb)  # Detects type automatically
-```
-
-### Training Scripts
-All training scripts now include:
-- Checkpoint resume by default (`--fresh` to override)
-- File logging to `{output_dir}/training.log`
-- Early stopping (patience=3 epochs)
-- Atomic checkpoint saves (write to .tmp then rename to avoid corruption)
-- Checkpoint rotation (keeps last 2: `best_model.pt` and `best_model.prev.pt`)
 
 ## Script Versioning Policy (MANDATORY)
 
@@ -659,98 +628,41 @@ where `<stage>` matches the subdirectory.
 
 ```
 klareco/
-├── parser.py               # 16 Esperanto rules → AST
-├── deparser.py             # AST → text reconstruction
-├── proper_nouns.py         # v3 cleaned + Wikipedia-category dictionary
-├── cli.py / __main__.py    # CLI entry points
-├── orchestrator/           # Immutable QueryContext pipeline (active spine)
-│   ├── pipeline.py         #   Orchestrator.answer(question)
-│   ├── factory.py          #   build_default_pipeline(whoosh_index_dir=...)
-│   ├── context.py          #   QueryContext / ContextDelta dataclasses
-│   ├── phase_timer.py      #   Sub-stage timing
+├── parser.py, syntax_graph.py, syntax_rules.py, morphology.py   # the parser
+├── deparser.py             # AST → text
+├── conllu.py               # UD CoNLL-U export (+ treebank convention projection)
+├── frame_verb.py           # R1b content-verb fields (flag, default off)
+├── ontology.py, preflight.py, ast_annotations.py
+├── cli/                    # `python -m klareco <command>`
+├── orchestrator/           # Immutable QueryContext pipeline (the spine)
+│   ├── factory.py          #   build_default_pipeline(...)
 │   └── stages/             #   Parse → [Dialog, Math, Planner] → Retrieve
-│                           #   → DetRerank → ASTAwareRerank → Rerank(stub)
-│                           #   → ExtractGenerate → BiographyFormat → Format
+│                           #   → DetRerank → ProperNounRerank → Rerank(stub)
+│                           #   → ExtractGenerate → [BiographyFormat] → Format
+│                           #   (ast_aware_rerank: demoted, bench-only; #895)
 ├── rag/                    # Retrieval + extraction
-│   ├── duckdb_retriever.py #   THE retriever — what factory.py actually builds
-│   ├── whoosh_retriever.py #   ⚠️ DEAD — __init__ raises NotImplementedError
-│   │                       #      (Kuzu-retired). Still exported from rag/__init__;
-│   │                       #      scripts/eval/debug_retrieval.py constructs it
-│   │                       #      and therefore crashes.
-│   ├── ast_aware_reranker.py #  Structural reranker (#741)
-│   ├── entity_fact_retriever.py
-│   ├── unified_extractor.py#   Fact extraction
-│   ├── extractive_answering.py
-│   ├── importance_scorer.py
-│   ├── question_classifier.py
-│   └── entity_recognizer.py
-├── reasoning/              # Forward-chaining inference, path-finding (#749, #761)
-├── planning/               # STRIPS-style task planner (#771)
-├── generation/             # Biography / definition / comparison generators
-├── dialog/                 # Multi-turn conversational state (#767)
-├── tools/                  # SymPy math evaluator (#772)
-├── knowledge/              # Vocabularies — ontology-backed by design;
-│                           #   ⚠️ some hardcoded fallbacks active while
-│                           #   the ontology is unpopulated (acknowledged debt)
-├── ontology/               # ⚠️ DEAD — semantic_query.py still takes a kuzu_conn
-├── eval/qa_metrics.py      # Shared evaluator (local + Modal)
-└── (klareco/utils/ was removed with Kuzu; tests/test_kuzu_open.py is stale)
+│   ├── duckdb_retriever.py #   THE retriever (BM25 + parse-on-demand)
+│   ├── unified_extractor.py, extractive_answering.py, importance_scorer.py
+│   ├── ast_aware_reranker.py, ast_slots.py, question_classifier.py, ...
+├── reasoning/, planning/, generation/, dialog/   # default-off symbolic stack
+│                           #   (mostly dead in production, #881 — owner decision)
+├── tools/                  # SymPy math evaluator (#772), default ON
+├── knowledge/              # ⚠️ hand lists still live via the extractor (debt)
+└── eval/                   # answer scoring, paired bootstrap, QA schema
 
-scripts/
-├── acquire/      # Raw downloads from upstream sources
-├── clean/        # Raw → cleaned text
-├── extract/      # Cleaned → sentence JSONL
-├── ocr/          # PDF → text (PAG)
-├── parse/        # Build unified corpus from extracted sentences
-├── index/        # Corpus → DuckDB store + Whoosh BM25 index
-├── eval/         # Evaluators, comparators, debug tools
-├── validate/     # Data-integrity checks
-├── pipeline/     # Post-parse orchestrator
-└── util/         # Dev tooling (script-version linter wired to pre-commit)
+scripts/  acquire/ clean/ extract/ ocr/ parse/ index/ eval/ qa/ validate/ pipeline/ util/
 ```
+
+Deleted code is listed, with the commit to restore it from, in
+`docs/DELETIONS.md`. Check it before rebuilding something that sounds familiar.
 
 ## Data Files (Not in Git)
 
-```
-data/
-├── raw/                          # Raw source files (not modified)
-│   ├── eo/                       # Esperanto raw data
-│   │   ├── wikipedia/            # Wikipedia dumps
-│   │   ├── gutenberg/            # Project Gutenberg texts
-│   │   ├── fundamento/           # Fundamento/Krestomatio
-│   │   └── dictionaries/         # ReVo, etc.
-│   └── en/                       # English reference data
-├── cleaned/                      # Cleaned text files
-│   └── eo/                       # Cleaned Esperanto texts
-├── extracted/                    # Extracted sentences with metadata
-├── corpus/                       # Parsed corpus files with ASTs
-│   └── unified_corpus.jsonl      # Main unified corpus
-├── indexes/                      # FAISS indexes + metadata
-│   ├── compositional/            # Compositional embeddings index
-│   └── merged/                   # Merged sources index
-├── training/                     # Training-ready filtered data
-└── vocabularies/                 # Root/prefix/suffix vocabularies
-    ├── root_vocab.json           # Roots from corpus
-    ├── prefix_vocab.json        # Esperanto prefixes
-    └── suffix_vocab.json        # Esperanto suffixes
-
-models/
-└── root_embeddings/              # Stage 1 root embedding model
-```
-
-## HuggingFace models (if/when klareco loads them)
-
-klareco's own trained checkpoints live in `models/` (do NOT migrate to
-the shared pool — they're project-specific). But if any future klareco
-code loads a public HuggingFace model (e.g. a base encoder behind a
-fine-tuned head), follow the cross-project convention:
-
-- Use the env var `$AI_MODELS_DIR` (default `~/Projects/aishared/models/`,
-  exported in `~/.bashrc`).
-- Pre-fetch with `ai-fetch <hf-id>` (bash function in `~/.bashrc`).
-- Load by **local path** — `AutoModel.from_pretrained(f"{os.environ['AI_MODELS_DIR']}/<org>_<model>")` —
-  never by HF ID. This keeps `~/.cache/huggingface/` empty as a true cache.
-- Full loader pattern in `~/.claude/skills/aishared-resources/SKILL.md`.
+`data/raw/`, `data/cleaned/`, `data/extracted/` (sources → sentences),
+`data/corpus/` (parsed JSONL), `data/indexes/` (`duckdb_store.db` + `whoosh_v2`),
+`data/vocabularies/` (root lexicon — the parser refuses to run without it).
+Tracked under `data/`: `test_sets/`, `perf/bench_history.jsonl`. There is no
+`models/` directory: the learned stack was pruned (see DESIGN.md "deferred").
 
 ## Disk-space conventions
 
@@ -770,11 +682,9 @@ and DuckDB doesn't auto-vacuum. Three hard rules and a maintenance toolkit.
   deferring a reparse; that reasoning is stale, and it cost us once.
 - `data/indexes/` — Live DuckDB store + Whoosh index.
 - `data/vocabularies/` — Root/affix vocabularies.
-- `data/proper_nouns_dynamic_v3.json` AND its fallbacks
-  `data/proper_nouns_dynamic_v2.json` AND `data/proper_nouns_dynamic.json` —
-  the older versions are explicit fallback paths in `klareco/proper_nouns.py`.
-  Don't delete superseded versions until the fallback chain in code is removed.
-- `models/` — Trained checkpoints. Re-training is expensive.
+- `data/proper_nouns_dynamic*.json` — no code reads them any more
+  (`klareco/proper_nouns.py` was deleted 2026-12-13, docs/DELETIONS.md), but
+  removing source data is the owner's call, not an agent's.
 
 ### Always-regenerable (safe to delete to recover space)
 
@@ -820,20 +730,6 @@ that never get reclaimed. Two rules:
 See `docs/MAINTENANCE.md` for the recommended schedule.
 
 ## Important Patterns
-
-### Error Handling in Training Scripts
-Training scripts should never crash on I/O errors during checkpoint saves. Always:
-```python
-temp_path = output_dir / 'checkpoint.pt.tmp'
-try:
-    torch.save(checkpoint, temp_path)
-    temp_path.rename(output_dir / 'checkpoint.pt')
-except Exception as e:
-    logger.error(f"Failed to save: {e}")
-    if temp_path.exists():
-        temp_path.unlink()
-    # Continue training
-```
 
 ### AST Structure
 All ASTs follow this pattern:
@@ -918,51 +814,10 @@ Klareco uses a **four-category testing strategy** aligned with the staged pipeli
 
 ### Test Categories
 
-| Category | Purpose | Location |
-|----------|---------|----------|
-| **Code Tests** | Verify implementation correctness | `tests/test_*.py` |
-| **Data Quality Tests** | Validate training data quality | `tests/test_data_quality.py` |
-| **Model Quality Tests** | Measure trained model performance | `tests/test_model_quality.py` |
-| **Regression Tests** | Prevent quality degradation | `tests/test_regression.py` |
-
-### TDD Workflow
-
-For each stage implementation:
-1. **Write failing tests FIRST** (red)
-2. **Implement minimal code to pass** (green)
-3. **Refactor while tests pass** (refactor)
-4. **Verify coverage** (`pytest --cov`)
-
-### Stage-Specific Tests
-
-**Stage 0 (Parser)**: #115
-- All 16 grammar rules tested
-- Edge cases: compound words, correlatives, numerals
-- Parse rate tracking (target: >90%)
-- Coverage target: 90%+
-
-**Stage 0 (Data Quality)**: #116
-- Corpus quality: parse rate, duplicates, source diversity
-- Vocabulary coverage: Fundamento roots, affix completeness
-- Training pair quality: function word exclusion, balance
-
-**Stage 1 (Semantic Model)**: #117
-- Root similarity accuracy: >85%
-- No embedding collapse: mean_sim < 0.5
-- Cluster separation: gap > 0.03
-- Fundamento coverage: 100%
-- Affix consistency: mal- vector similarity > 0.7
-
-**Stage 2 (Grammatical Model)**: #118
-- Negation polarity reversal
-- Tense temporal ordering
-- Mood discrimination: >80%
-- Sentence type classification: >95%
-
-**Stage 3 (Discourse Model)**: #119
-- Coreference chain coherence: >0.7
-- Cross-document discrimination: <0.3
-- Discourse relation classification
+Markers are assigned by filename and documented in `pytest.ini`: `contract`
+(the primary suite), `unit`, `environment`, `data`, `pipeline`, `perf`,
+`accuracy` (UD parser floors need no store; QA accuracy does). Write the
+failing test first.
 
 ### Running Tests
 
@@ -994,196 +849,18 @@ python -m pytest --cov=klareco --cov-report=html
 python -m pytest -m "not slow"
 ```
 
-### Coverage Targets
+## Issues, discussions and docs
 
-| Module | Current | Target |
-|--------|---------|--------|
-| Parser | 61% | 90%+ |
-| Deparser | TBD | 85%+ |
-| Embeddings | TBD | 85%+ |
-| Retriever | TBD | 80%+ |
-
-See wiki: **Testing-Strategy.md** for comprehensive documentation.
-
-## Knowledge Management Strategy
-
-**IMPORTANT**: Klareco uses a four-tier content organization system across Wiki, Discussions, Issues, and Markdown files (similar to llmfp and pdfe projects).
-
-### The Four-Tier System
-
-**Tier 1: Wiki** (Educational, Timeless Reference)
-- **Purpose**: Explain concepts, algorithms, linguistic theory
-- **Content**: Esperanto grammar rules, AST structure, compositional embeddings theory
-- **Audience**: Anyone learning about Esperanto-first AI concepts
-- **Lifespan**: Timeless - updated when understanding changes
-- **Examples**: "Esperanto Grammar Rules", "Compositional Embeddings Theory", "AST Structure"
-
-**Tier 2: Discussions** (Feedback, Ideas, Lab Notes)
-- **Purpose**: Unstructured thoughts, feedback, ideas, Q&A, experiment results
-- **Content**: Lab notebooks, feature ideas, training experiments, research findings
-- **Audience**: Developers, contributors, future collaborators
-- **Lifespan**: Permanent but evolving - stays open for ongoing conversation
-- **Examples**: "Lab Notebook: Semantic Similarity Training", "Idea: Multi-hop Reasoning", "Training Results Discussion"
-
-**Tier 3: Issues** (Actionable Tasks)
-- **Purpose**: Track bugs, features, and tasks with clear completion criteria
-- **Content**: Bugs to fix, features to implement, models to train
-- **Audience**: Developers implementing changes
-- **Lifespan**: Temporary - closed when completed
-- **Examples**: "Fix parser bug for compound words (#5)", "Implement AST Trail system (#12)"
-
-**Tier 4: Markdown Files** (Code Documentation)
-- **Purpose**: Document code architecture, API, project-specific guides
-- **Content**: README, CLAUDE.md, design docs, implementation roadmaps
-- **Audience**: Developers working with the codebase
-- **Lifespan**: Version-controlled - updates with code changes
-- **Examples**: "README.md", "CLAUDE.md", "IMPLEMENTATION_ROADMAP_V2.md"
-
-### Decision Matrix: Where Does Content Go?
-
-| Content Type | Wiki | Discussion | Issue | Markdown |
-|--------------|------|------------|-------|----------|
-| **Grammar theory** | ✅ Primary | - | - | Reference |
-| **Algorithm explanation** | ✅ Primary | - | - | - |
-| **Bug to fix** | - | - | ✅ Primary | - |
-| **Feature to implement** | - | Discussion→ | ✅ Primary | - |
-| **Research question** | Reference | Discussion→ | ✅ Primary | - |
-| **Unstructured thoughts** | - | ✅ Primary | - | - |
-| **Feature idea (unvalidated)** | - | ✅ Primary | →Issue | - |
-| **Training results** | - | ✅ Primary | Reference | Reference |
-| **Usage question** | Reference | ✅ Primary | - | - |
-| **Code API docs** | - | - | - | ✅ Primary |
-| **Lessons learned** | ✅ Primary | ✅ Initial | - | - |
-
-### GitHub CLI Commands
-
-```bash
-# Issues
-gh issue list                                    # List all open issues
-gh issue list --label "priority: high"           # Filter by label
-gh issue view 5                                  # View issue details
-gh issue create --title "Title" --body "Desc"   # Create new issue
-gh issue close 14 --comment "Fixed in abc123"   # Close with comment
-gh issue comment 5 --body "Added validation results"  # Add comment to issue
-
-# Pull Requests
-gh pr list                                       # List open PRs
-gh pr create --title "Title" --body "Desc"      # Create PR
-gh pr view 3                                     # View PR details
-gh pr checks                                     # View CI status
-gh pr merge 3                                    # Merge PR
-
-# Repository
-gh repo view                                     # View repo info
-gh browse                                        # Open repo in browser
-gh label list                                    # List labels
-
-# Discussions (via API - no direct gh command)
-gh api repos/marctjones/klareco --jq '.has_discussions'  # Check if enabled
-# Create discussions via web UI or API
-```
-
-### Wiki Access
-
-The wiki is a **separate git repository**. It cannot be accessed via `gh` CLI.
-
-```bash
-# Clone the wiki
-git clone https://github.com/marctjones/klareco.wiki.git
-cd klareco.wiki
-
-# Edit markdown files (e.g., Home.md, Stage-1-Embeddings.md)
-# Wiki pages are plain markdown files
-
-# Push changes
-git add .
-git commit -m "Update wiki"
-git push origin master
-```
-
-**Important**: Always `git pull` before editing to avoid merge conflicts if others edited via web UI.
-
-### Content Migration Guidelines
-
-**FROM Issues TO Discussions**:
-Migrate if issue is:
-- ❌ Not actionable (no clear completion criteria)
-- ❌ Open-ended research without specific goal
-- ❌ Ideas without implementation plan
-- ❌ Placeholder for "someday maybe"
-
-**FROM Discussions TO Issues**:
-Convert when discussion leads to:
-- ✅ Specific, actionable task
-- ✅ Clear success criteria
-- ✅ Decision to implement
-
-**FROM Discussions TO Wiki**:
-Migrate when discussion crystallizes into:
-- ✅ Documented understanding
-- ✅ Educational reference material
-- ✅ Timeless knowledge
-
-### Issue Management Best Practices
-
-1. **Check Issues Before Creating**:
-   - ALWAYS check existing issues: `gh issue list`
-   - Check Discussions too (might already be there)
-   - Reference relevant issue numbers in commits
-
-2. **Create Issues Proactively**:
-   - When discovering bugs → create issue with labels
-   - When identifying enhancements → create issue
-   - When planning training experiments → create issue
-   - Use labels: `bug`, `enhancement`, `training`, `documentation`, `research`
-
-3. **Close Issues When Resolved**:
-   - After fixing bug or implementing feature → close issue
-   - Reference issue in commit: `git commit -m "Fix parser bug #5"`
-   - Use `gh issue close 5` when work is complete
-
-4. **Update Documentation References**:
-   - Replace inline TODOs with "See issue #X"
-   - Keep docs focused on current capabilities, not future plans
-
-### What NOT to Create
-
-- ❌ `SESSION_SUMMARY.md` - Use issue comments instead
-- ❌ `TODO_LIST.md` - Use GitHub issues
-- ❌ `/tmp/research_ideas.md` - Create GitHub Discussion instead
-- ❌ Ephemeral tracking files - GitHub is source of truth
-
-### docs/ Directory Management
-
-**KEY INSIGHT**: The `docs/` directory should contain ONLY operational guides tied to code, not educational content or session notes.
-
-**What STAYS in docs/ (Tier 4):**
-- ✅ Technical guides for running scripts (e.g., `CORPUS_BUILDING.md`)
-- ✅ Operational references (e.g., `CORPUS_INVENTORY.md` - simplified list)
-- ✅ API documentation
-- ✅ Setup/installation guides tied to specific code
-
-**What MOVES to Wiki (Tier 1):**
-- ❌ `RAG_SYSTEM.md` → Wiki: "RAG System Overview"
-- ❌ `TWO_STAGE_RETRIEVAL.md` → Wiki: "Two-Stage Retrieval Architecture"
-- ❌ `RETRIEVAL_GUIDE.md` → Wiki: Merge into retrieval page
-- ❌ `CORPUS_MANAGEMENT.md` → Wiki: "Corpus Management Guide"
-- **Why**: Explains concepts/algorithms (educational, timeless)
-
-**What MOVES to Discussions (Tier 2):**
-- ❌ `SESSION_SUMMARY.md` → Discussion: "Lab Notebook: [Date]"
-- ❌ `docs/archive/*.md` → Discussion: "Lab Notebook: Archive"
-- **Why**: Session notes, experiment results, historical record
-
-**Decision Rule for docs/**:
-- **Keep**: "How do I run this code?" (operational)
-- **Move to Wiki**: "How does this work?" (conceptual)
-- **Move to Discussion**: "What did we learn?" (results/notes)
-
-**Example**:
-- ✅ KEEP: `CORPUS_BUILDING.md` - Step-by-step guide to run `./scripts/extract/extract_wikipedia.sh`
-- ❌ MOVE: `RAG_SYSTEM.md` - Explains RAG architecture concepts (→ Wiki)
-- ❌ MOVE: `SESSION_SUMMARY.md` - Notes from development session (→ Discussion)
+- **Issues** are for actionable work with a completion criterion (and, for
+  capabilities, a number — see the merge gate). Check `gh issue list` before
+  filing; ask the owner before filing.
+- **Discussions** hold lab notes and open-ended ideas; **the wiki** (separate
+  repo, `git clone https://github.com/marctjones/klareco.wiki.git`) holds
+  timeless explanations.
+- **`docs/`** holds only operational guides tied to code.
+- Don't create `SESSION_SUMMARY.md`, `TODO_LIST.md` or other ephemeral
+  tracking files; GitHub is the source of truth. Record deletions in
+  `docs/DELETIONS.md` and user-visible changes in `CHANGELOG.md`.
 
 ## See Also
 
@@ -1196,3 +873,4 @@ Migrate when discussion crystallizes into:
 - `AGENTS.md` - Repository guidelines
 - `16RULES.MD` - Esperanto grammar specification (reference)
 - `docs/VERSION_COMPATIBILITY.md` - Deferred v3.0 model-retraining plan
+- `docs/DELETIONS.md` - What was deleted, why, and the commit to restore it from
